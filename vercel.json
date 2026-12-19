@@ -1,0 +1,9 @@
+{
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/owner", "destination": "/owner.html" },
+    { "source": "/chef", "destination": "/chef.html" },
+    { "source": "/qr", "destination": "/qr.html" },
+    { "source": "/customer", "destination": "/customer.html" }
+  ]
+}
