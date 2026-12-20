@@ -490,23 +490,6 @@ function mcart() {
         ? `I’ve paid ${inr(sub + gst)} · Place order`
         : "Place order";
 }
-const UPI = () =>
-  window.UPI && window.UPI.id && !/yourname/i.test(window.UPI.id)
-    ? window.UPI
-    : null;
-const upiLink = (amt) => {
-  const u = UPI();
-  return u
-    ? "upi://pay?pa=" +
-        encodeURIComponent(u.id) +
-        "&pn=" +
-        encodeURIComponent(u.name || "Cafe") +
-        "&am=" +
-        amt +
-        "&cu=INR&tn=" +
-        encodeURIComponent("Cafe order")
-    : "";
-};
 function ppanel() {
   const sub = cartSub(),
     amt = sub + Math.round(sub * 0.05),
