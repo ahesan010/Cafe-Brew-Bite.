@@ -529,24 +529,22 @@ function ppanel() {
     .forEach((b) => b.classList.toggle("on", b.dataset.v === S.pay));
   mcart();
 }
+const qrTable = () => {
+  const tb = +new URLSearchParams(location.search).get("table");
+  return tb >= 1 && tb <= 20 ? String(tb) : "1";
+};
 function checkout() {
   if (!Object.keys(S.cart).length) return;
   if (!openState().open) return toast("Sorry, we are closed right now.");
   S.pay = "counter";
+  const tb = qrTable();
   $("#modal").innerHTML =
-    `<div class="sheet"><div class="row"><h2>Your order</h2><button class="ghost" data-act="close">✕</button></div><div id="mcart"></div><label>Your name</label><input id="cn" placeholder="e.g. Ahesan" maxlength="30"><label>Mobile number</label><input id="cph" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number"><label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input id="cwa" type="checkbox" style="width:auto"> Send my thanks and receipt on WhatsApp</label><label>Table number</label><select id="ct">${Array.from({ length: 20 }, (_, i) => `<option>${i + 1}</option>`).join("")}</select><label>Notes for the chef (optional)</label><textarea id="cnote" rows="2" maxlength="140" placeholder="Less sugar, extra spicy…"></textarea><label>Payment</label><div class="pays"><button data-act="pay" data-v="counter">Pay at counter</button><button data-act="pay" data-v="upi">UPI</button></div><div class="panel" id="ppanel"></div><button id="pbtn" style="width:100%;margin-top:14px;padding:14px" data-act="place"></button></div>`;
+    `<div class="sheet"><div class="row"><h2 style="display:flex;align-items:center;gap:8px">Your order <span class="tag">Table ${esc(tb)}</span></h2><button class="ghost" data-act="close">✕</button></div><div id="mcart"></div><label>Notes for the chef (optional)</label><textarea id="cnote" rows="2" maxlength="140" placeholder="Less sugar, extra spicy…"></textarea><label>Payment</label><div class="pays"><button data-act="pay" data-v="counter">Pay at counter</button><button data-act="pay" data-v="upi">UPI</button></div><div class="panel" id="ppanel"></div><button id="pbtn" style="width:100%;margin-top:14px;padding:14px" data-act="place"></button></div>`;
   $("#modal").classList.add("open");
   ppanel();
-  const tb = +new URLSearchParams(location.search).get("table");
-  if (tb >= 1 && tb <= 20) $("#ct").value = String(tb);
 }
 async function place() {
   if (!openState().open) return toast("Sorry, we are closed right now.");
-  const name = $("#cn").value.trim();
-  if (!name) return toast("Please enter your name");
-  const phone = $("#cph").value.replace(/\D/g, "");
-  if (!/^\d{10}$/.test(phone))
-    return toast("Enter a valid 10-digit mobile number");
 
   const b = $("#pbtn");
   b.disabled = true;
@@ -554,6 +552,7 @@ async function place() {
   await sleep(300);
   const sub = cartSub(),
     gst = Math.round(sub * 0.05),
+    tb = qrTable(),
     id =
       "o" +
       (crypto.randomUUID
@@ -566,10 +565,10 @@ async function place() {
       })
       .filter(Boolean);
   const order = {
-    name,
-    phone,
-    waOptIn: !!($("#cwa") && $("#cwa").checked),
-    table: $("#ct").value,
+    name: "Guest",
+    phone: "",
+    waOptIn: false,
+    table: tb,
     note: $("#cnote").value.trim(),
     pay: S.pay,
     paid: false,
