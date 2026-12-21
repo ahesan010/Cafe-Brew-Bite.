@@ -2,30 +2,53 @@
 <html lang="en">
 
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Kitchen · Brew & Bite Café</title>
-    <link rel="stylesheet" href="cafe.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="High-contrast live kitchen display system for Brew &amp; Bite Café chefs and baristas.">
+  <meta name="theme-color" content="#14100d">
+  <title>Kitchen Display · Brew &amp; Bite Café</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23a94f1e%27/%3E%3Cpath d=%27M21 13h1.5a3 3 0 0 1 0 6H21M7 13h14v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zm3-5v2m4-2v2m4-2v2%27 fill=%27none%27 stroke=%27%23fffaf5%27 stroke-width=%272%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="cafe.css">
 </head>
 
-<body>
-    <header>
-        <div class="brand">☕ Brew & Bite Café<small>Kitchen display</small></div>
-        <div class="head-right">
-            <button class="ghost" id="notifbtn" data-act="toggle-notif" title="Enable notifications & sound">🔔 Alerts</button>
-            <button class="ghost" id="lockbtn" data-act="lock" hidden>🔒 Lock</button>
-            <span class="mode" id="mode">Connecting…</span>
-        </div>
-    </header>
-    <main id="view">
-        <p class="empty">Brewing…</p>
-    </main>
-    <div id="modal"></div>
-    <div id="toast"></div>
-    <script>window.PAGE = "chef";</script>
-    <script src="firebase-config.js"></script>
-    <script src="upi-config.js"></script>
-    <script src="app.js"></script>
+<body data-role="chef">
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Brew &amp; Bite Café</span>
+          <span class="brand-sub">Kitchen display system</span>
+        </span>
+      </a>
+      <div class="head-right">
+        <button type="button" class="ghost" id="notifbtn" data-act="toggle-notif" title="Enable notifications &amp; sound">Alerts</button>
+        <button type="button" class="icon-btn" id="themebtn" data-act="toggle-theme" title="Switch theme" aria-label="Switch theme"></button>
+        <button type="button" class="ghost sm" id="lockbtn" data-act="lock" hidden>Lock</button>
+        <span class="mode-pill" id="mode"><span class="mode-dot"></span><span>Connecting</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main id="view">
+    <div class="boot-loader">
+      <div class="spinner" aria-hidden="true"></div>
+      <span>Syncing kitchen tickets…</span>
+    </div>
+  </main>
+
+  <div id="modal" role="dialog" aria-modal="true"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>window.PAGE = "chef";</script>
+  <script src="firebase-config.js"></script>
+  <script src="upi-config.js"></script>
+  <script src="app.js"></script>
 </body>
 
 </html>

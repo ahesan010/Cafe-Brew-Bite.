@@ -3,154 +3,174 @@
 
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Table QR Codes · Brew &amp; Bite Café</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Generate print-ready QR code table tent cards for Brew &amp; Bite Café tables 1 to 20.">
+  <meta name="theme-color" content="#f6efe4">
+  <title>Table QR Studio · Brew &amp; Bite Café</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23a94f1e%27/%3E%3Cpath d=%27M21 13h1.5a3 3 0 0 1 0 6H21M7 13h14v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zm3-5v2m4-2v2m4-2v2%27 fill=%27none%27 stroke=%27%23fffaf5%27 stroke-width=%272%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="cafe.css">
   <style>
-    * {
-      box-sizing: border-box
-    }
-
-    body {
-      margin: 0;
-      font: 16px/1.4 system-ui, sans-serif;
-      background: #fbf3e6;
-      color: #3b2416
-    }
-
-    .bar {
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 16px;
-      display: flex;
-      gap: 12px;
-      flex-wrap: wrap;
-      align-items: flex-end
-    }
-
-    .bar label {
-      display: block;
-      font-size: 13px;
-      color: #8a6f5a;
-      margin-bottom: 4px
-    }
-
-    .bar input {
-      padding: 9px 12px;
-      border: 1px solid #ecdcc3;
-      border-radius: 10px;
-      font: inherit;
-      background: #fffaf1
-    }
-
-    .bar button {
-      padding: 10px 18px;
-      border: 0;
-      border-radius: 12px;
-      background: #b8642b;
-      color: #fff;
-      font: 600 16px system-ui, sans-serif;
-      cursor: pointer
-    }
-
-    .bar .ghost {
-      background: #fffaf1;
-      color: #b8642b;
-      border: 1px solid #ecdcc3
-    }
-
-    .sheet {
-      max-width: 900px;
-      margin: 0 auto;
-      padding: 0 16px 24px;
+    .qr-controls {
+      max-width: 1080px;
+      margin: 22px auto 18px;
+      padding: 20px 22px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      box-shadow: var(--shadow-xs);
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 12px
+      grid-template-columns: 1.5fr 140px auto auto;
+      gap: 12px;
+      align-items: end;
     }
-
-    .card {
-      background: #fff;
-      color: #000;
-      border: 2px dashed #b8642b;
-      border-radius: 14px;
-      padding: 12px;
+    @media (max-width: 760px) {
+      .qr-controls { grid-template-columns: 1fr 1fr; }
+      .qr-controls .url-field { grid-column: 1 / -1; }
+    }
+    .qr-sheet {
+      max-width: 1080px;
+      margin: 0 auto 60px;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .qr-card {
+      background: #fffdf9;
+      color: #241710;
+      border: 1.5px dashed #b9936d;
+      border-radius: 20px;
+      padding: 22px 18px 18px;
       text-align: center;
-      break-inside: avoid
-    }
-
-    .card h2 {
-      margin: 0;
-      font: 700 16px Georgia, serif
-    }
-
-    .card .t {
-      font: 700 26px Georgia, serif;
-      margin: 2px 0
-    }
-
-    .qr {
+      box-shadow: var(--shadow-xs);
+      break-inside: avoid;
       display: flex;
-      justify-content: center;
-      margin: 6px 0
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
     }
-
-    .card p {
+    .qr-card-brand {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #241710;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .qr-card-table {
+      font-family: var(--font-display);
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1;
+      color: #a94f1e;
+      margin: 2px 0 4px;
+    }
+    .qr-frame {
+      background: #fff;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid #e4d5bf;
+      display: inline-flex;
+      justify-content: center;
+    }
+    .qr-card p {
       margin: 4px 0 0;
       font-size: 13px;
-      color: #444
+      font-weight: 600;
+      color: #4b382b;
     }
-
-    .card small {
+    .qr-card small {
+      font-family: var(--font-mono);
       font-size: 10px;
-      color: #777;
-      word-break: break-all
+      color: #77604e;
+      word-break: break-all;
     }
-
+    .qr-wrap { padding: 0 20px; }
     @media print {
-      body {
-        background: #fff
-      }
-
-      .bar {
-        display: none
-      }
-
-      .sheet {
+      body { background: #fff !important; background-image: none !important; }
+      .app-header, .qr-wrap { display: none !important; }
+      .qr-sheet {
         max-width: none;
         padding: 0;
-        gap: 8mm
+        margin: 0;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8mm;
       }
-
-      @page {
-        margin: 10mm
-      }
+      .qr-card { box-shadow: none; border-color: #a94f1e; }
+      @page { margin: 10mm; }
     }
   </style>
 </head>
 
-<body>
-  <div class="bar">
-    <div><label>Website address</label><input id="base" size="30" value="https://brew-bite-cafe.web.app"></div>
-    <div><label>Number of tables</label><input id="n" type="number" min="1" max="20" value="10" style="width:90px">
+<body data-role="qr">
+  <header class="app-header">
+    <div class="header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Brew &amp; Bite Café</span>
+          <span class="brand-sub">Table QR studio</span>
+        </span>
+      </a>
+      <div class="head-right">
+        <a href="owner.html" class="btn ghost sm">Owner panel</a>
+        <a href="customer.html" class="btn ghost sm hide-sm">Menu</a>
+      </div>
     </div>
-    <button id="go" class="ghost">Update</button><button onclick="window.print()">🖨️ Print / Save as PDF</button>
+  </header>
+
+  <div class="qr-wrap">
+    <div class="qr-controls">
+      <div class="url-field">
+        <label class="field-lbl" for="base">Website address</label>
+        <input id="base" value="https://brew-bite-cafe.web.app" placeholder="https://your-domain.web.app">
+      </div>
+      <div>
+        <label class="field-lbl" for="n">Tables (1–20)</label>
+        <input id="n" type="number" min="1" max="20" value="10">
+      </div>
+      <button type="button" id="go" class="ghost" style="height:42px">Generate QRs</button>
+      <button type="button" onclick="window.print()" style="height:42px">Print / Save PDF</button>
+    </div>
   </div>
-  <div class="sheet" id="sheet"></div>
+
+  <div class="qr-sheet" id="sheet"></div>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script>
     const $ = s => document.querySelector(s);
+    const cupSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>';
     function build() {
-      if (typeof QRCode === 'undefined') { $('#sheet').innerHTML = '<p style="padding:16px">The QR library could not load. Please check your internet connection and refresh.</p>'; return }
-      const base = $('#base').value.trim().replace(/\/+$/, ''), n = Math.max(1, Math.min(20, +$('#n').value || 10)), box = $('#sheet');
+      const box = $('#sheet');
+      if (typeof QRCode === 'undefined') {
+        box.innerHTML = '<div class="panel-card" style="grid-column:1/-1;text-align:center"><p>The QR library could not load. Please check your internet connection and refresh.</p></div>';
+        return;
+      }
+      const base = $('#base').value.trim().replace(/\/+$/, '');
+      const n = Math.max(1, Math.min(20, +$('#n').value || 10));
       box.innerHTML = '';
       for (let i = 1; i <= n; i++) {
-        const url = base + '/customer.html?table=' + i, c = document.createElement('div');
-        c.className = 'card';
-        c.innerHTML = '<h2>☕ Brew &amp; Bite Café</h2><div class="t">Table ' + i + '</div><div class="qr"></div><p>Scan to see the menu &amp; order</p><small>' + url + '</small>';
+        const url = base + '/customer.html?table=' + i;
+        const c = document.createElement('div');
+        c.className = 'qr-card';
+        c.innerHTML = '<div class="qr-card-brand">' + cupSvg + '<span>Brew &amp; Bite Café</span></div>' +
+          '<div class="qr-card-table">Table ' + i + '</div>' +
+          '<div class="qr-frame"><div class="qr"></div></div>' +
+          '<p>Scan to view menu &amp; order</p>' +
+          '<small>' + url.replace(/[<>&"]/g, '') + '</small>';
         box.appendChild(c);
-        new QRCode(c.querySelector('.qr'), { text: url, width: 120, height: 120, correctLevel: QRCode.CorrectLevel.M });
+        new QRCode(c.querySelector('.qr'), { text: url, width: 132, height: 132, colorDark: '#241710', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
       }
     }
-    $('#go').onclick = build; build();
+    $('#go').onclick = build;
+    build();
   </script>
 </body>
 
