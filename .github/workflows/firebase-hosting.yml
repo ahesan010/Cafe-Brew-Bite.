@@ -1,0 +1,32 @@
+name: Deploy Firebase Hosting
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy_hosting:
+    name: Deploy to brew-bite-cafe.web.app
+    runs-on: ubuntu-latest
+    # Only runs once the FIREBASE_SERVICE_ACCOUNT_BREW_BITE_CAFE secret is configured
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Firebase secret
+        id: check
+        env:
+          FB_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BREW_BITE_CAFE }}
+        run: |
+          if [ -n "$FB_SA" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Firebase Hosting deploy: add FIREBASE_SERVICE_ACCOUNT_BREW_BITE_CAFE secret in repo Settings -> Secrets -> Actions."
+          fi
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        if: steps.check.outputs.configured == 'true'
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BREW_BITE_CAFE }}
+          channelId: live
+          projectId: brew-bite-cafe

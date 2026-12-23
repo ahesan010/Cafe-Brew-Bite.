@@ -9,8 +9,8 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) =>
   String(s ?? "").replace(
-    /[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
@@ -99,9 +99,9 @@ const ITEM_PHOTO = {
   s8: "assets/item-pizza.jpg",
   s9: "assets/item-fries.jpg",
   s10: "assets/item-brownie.jpg",
-  s11: "assets/item-cheesecake.svg",
-  s12: "assets/item-mojito.svg",
-  s13: "assets/item-iced-tea.svg",
+  s11: "assets/item-cheesecake.jpg",
+  s12: "assets/item-mojito.jpg",
+  s13: "assets/item-iced-tea.jpg",
 };
 const NAME_PHOTO = {
   cappuccino: "assets/item-cappuccino.jpg",
@@ -114,9 +114,9 @@ const NAME_PHOTO = {
   "margherita pizza": "assets/item-pizza.jpg",
   "peri peri fries": "assets/item-fries.jpg",
   "choco brownie": "assets/item-brownie.jpg",
-  "blueberry cheesecake": "assets/item-cheesecake.svg",
-  "mint mojito": "assets/item-mojito.svg",
-  "lemon iced tea": "assets/item-iced-tea.svg",
+  "blueberry cheesecake": "assets/item-cheesecake.jpg",
+  "mint mojito": "assets/item-mojito.jpg",
+  "lemon iced tea": "assets/item-iced-tea.jpg",
 };
 const photoFor = (item) =>
   item.img ||
@@ -124,12 +124,72 @@ const photoFor = (item) =>
   NAME_PHOTO[String(item.name || "").trim().toLowerCase()] ||
   null;
 
+/* Curated Badges, Value Combos & Quick Customizations */
+const BADGE_DEFAULTS = {
+  s1: "Bestseller",
+  s2: "Bestseller",
+  s6: "Chef's Special",
+  s8: "Bestseller",
+  s11: "New",
+};
+const badgeFor = (item) =>
+  item.badge !== undefined && item.badge !== ""
+    ? item.badge
+    : BADGE_DEFAULTS[item.id] || "";
+
+const COMBOS = [
+  { id: "c1", name: "Cappuccino + Brownie", desc: "Hot espresso pairing with warm fudgy brownie", price: 279, mrp: 310, itemIds: ["s1", "s10"] },
+  { id: "c2", name: "Cold Coffee + Fries", desc: "Chilled creamy cold coffee & crisp peri peri fries", price: 269, mrp: 300, itemIds: ["s2", "s9"] },
+  { id: "c3", name: "Chai + Club Sandwich", desc: "Slow-simmered masala chai & toasted veg sandwich", price: 199, mrp: 220, itemIds: ["s3", "s5"] },
+];
+
+const CUSTOM_OPTS = {
+  Coffee: {
+    sizes: [
+      { id: "reg", label: "Regular", add: 0 },
+      { id: "lg", label: "Large", add: 40 },
+    ],
+    addons: [
+      { id: "shot", label: "Extra Shot", add: 40 },
+      { id: "oat", label: "Oat Milk", add: 50 },
+      { id: "less", label: "Less Sugar", add: 0 },
+    ],
+  },
+  Coolers: {
+    sizes: [
+      { id: "reg", label: "Regular", add: 0 },
+      { id: "lg", label: "Large", add: 40 },
+    ],
+    addons: [
+      { id: "mint", label: "Extra Mint", add: 15 },
+      { id: "noice", label: "Less Ice", add: 0 },
+    ],
+  },
+  Food: {
+    sizes: [],
+    addons: [
+      { id: "cheese", label: "Extra Cheese", add: 35 },
+      { id: "dip", label: "Side Dip", add: 25 },
+      { id: "spicy", label: "Make it Spicy", add: 0 },
+    ],
+  },
+  Dessert: {
+    sizes: [],
+    addons: [
+      { id: "scoop", label: "Vanilla Scoop", add: 40 },
+      { id: "choco", label: "Hot Choco Drizzle", add: 20 },
+    ],
+  },
+};
+
 /* Application State */
 const S = {
   menu: [],
   orders: [],
+  requests: [],
   stock: {},
   cart: {},
+  cartMeta: {},
   cat: "All",
   search: "",
   pay: "counter",
@@ -137,10 +197,12 @@ const S = {
   mineIds: [],
   hours: null,
   ownerTab: "overview",
+  ownerRange: "today",
   orderFilter: "all",
   orderSearch: "",
   menuCat: "All",
   stockSearch: "",
+  cashRecv: "",
   soundMuted: ls.get("cafe_muted") === "1",
 };
 const readMineIds = () => {
@@ -160,13 +222,26 @@ const writeMineIds = (ids) => {
 S.mineIds = readMineIds();
 
 let B,
-  seen = null;
+  seen = null,
+  seenReq = null;
 const menuList = () => (S.menu.length ? S.menu : ST);
 const isOut = (i) => !!(S.stock[i.id] && S.stock[i.id].out);
+const cartEntry = (key) => {
+  if (S.cartMeta[key]) return S.cartMeta[key];
+  const combo = COMBOS.find((c) => "combo_" + c.id === key);
+  if (combo) return { name: combo.name + " (Combo)", price: combo.price, baseId: key };
+  const i = menuList().find((x) => x.id === key);
+  return i ? { name: i.name, price: i.price, baseId: i.id } : null;
+};
 const cartSub = () =>
-  Object.entries(S.cart).reduce((a, [id, q]) => {
-    const i = menuList().find((x) => x.id === id);
-    return a + (i ? i.price * q : 0);
+  Object.entries(S.cart).reduce((a, [k, q]) => {
+    const e = cartEntry(k);
+    return a + (e ? e.price * q : 0);
+  }, 0);
+const baseQtyInCart = (itemId) =>
+  Object.entries(S.cart).reduce((a, [k, q]) => {
+    const e = cartEntry(k);
+    return a + (k === itemId || (e && e.baseId === itemId) ? q : 0);
   }, 0);
 const route = () => window.PAGE || "customer";
 const qrTable = () => {
@@ -185,13 +260,14 @@ function groupTableBill(orders, table) {
   list.forEach((o) => {
     if (o.note && String(o.note).trim()) notes.push({ id: o.id, text: String(o.note).trim() });
     (o.items || []).forEach((it) => {
-      const p = Number(it.p || 0);
-      const q = Number(it.q || 0);
-      if (!(q > 0)) return;
+      if (!it || typeof it !== "object") return;
+      const p = Number(it.p);
+      const q = Number(it.q);
+      if (!Number.isFinite(p) || p < 0 || !Number.isFinite(q) || q <= 0) return;
       const key = `${it.n}|${p}`;
       const prev = merged.get(key);
       if (prev) prev.q += q;
-      else merged.set(key, { n: it.n, p, q });
+      else merged.set(key, { n: String(it.n || "Item"), p, q });
       sub += p * q;
     });
   });
@@ -221,6 +297,114 @@ function openTableTabs() {
     .sort((a, b) => Number(a) - Number(b))
     .map((t) => groupTableBill(S.orders, t))
     .filter((tab) => tab.rounds > 0);
+}
+
+/* Combined Settled Bill (for customer post-payment receipt across all rounds) */
+function groupSettledBill(orders, table) {
+  const list = (orders || [])
+    .filter((o) => o.paid && String(o.table || "1") === String(table))
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const merged = new Map();
+  let sub = 0;
+  list.forEach((o) => {
+    (o.items || []).forEach((it) => {
+      if (!it || typeof it !== "object") return;
+      const p = Number(it.p), q = Number(it.q);
+      if (!Number.isFinite(p) || p < 0 || !Number.isFinite(q) || q <= 0) return;
+      const key = `${it.n}|${p}`;
+      const prev = merged.get(key);
+      if (prev) prev.q += q;
+      else merged.set(key, { n: String(it.n || "Item"), p, q });
+      sub += p * q;
+    });
+  });
+  const gst = Math.round(sub * 0.05);
+  const last = list[list.length - 1];
+  return {
+    table: String(table),
+    orders: list,
+    rounds: list.length,
+    items: Array.from(merged.values()),
+    sub,
+    gst,
+    total: sub + gst,
+    paid: true,
+    pay: last ? last.pay : "counter",
+    lastTs: last ? last.ts : Date.now(),
+  };
+}
+
+/* Date-Range Filtering (India Standard Time) & Prep-Time Analytics */
+const istDayKey = (ts) =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(ts || Date.now()));
+
+function filterByRange(orders, range) {
+  if (!range || range === "all") return orders;
+  const now = Date.now();
+  const today = istDayKey(now);
+  if (range === "today") return orders.filter((o) => istDayKey(o.ts) === today);
+  if (range === "week") return orders.filter((o) => now - (o.ts || 0) <= 7 * 86400000);
+  return orders;
+}
+
+const prepMinutes = (o) => {
+  if (!o.readyAt) return null;
+  const start = o.startedAt || o.ts;
+  if (!start || o.readyAt < start) return null;
+  return Math.max(1, Math.round((o.readyAt - start) / 60000));
+};
+
+function avgPrepMinutes(orders) {
+  const vals = orders.map(prepMinutes).filter((v) => v !== null);
+  if (!vals.length) return null;
+  return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+}
+
+function exportOrdersCsv(orders, range) {
+  const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [
+    ["Order ID", "Date/Time (IST)", "Table", "Items", "Subtotal", "GST (5%)", "Total", "Payment", "Paid", "Status", "Prep Mins"],
+  ];
+  [...orders]
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .forEach((o) => {
+      const dt = new Date(o.ts || Date.now()).toLocaleString("en-IN", { timeZone: TZ });
+      const items = (o.items || []).map((x) => `${x.q}x ${x.n}`).join("; ");
+      const pm = prepMinutes(o);
+      rows.push([
+        "#" + String(o.id || "").slice(-4).toUpperCase(),
+        dt,
+        o.table,
+        items,
+        o.sub || 0,
+        o.gst || 0,
+        o.total || 0,
+        o.pay === "counter" ? "Cash" : String(o.pay || "").toUpperCase(),
+        o.paid ? "Yes" : "No",
+        o.status,
+        pm !== null ? pm : "",
+      ]);
+    });
+  const csv = rows.map((r) => r.map(escCsv).join(",")).join("\n");
+  try {
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `brew-bite-sales-${range}-${istDayKey(Date.now())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("Sales CSV exported");
+  } catch (e) {
+    toast("Could not export CSV");
+  }
 }
 
 /* Theme Management (persists user preference; Chef defaults to dark KDS) */
@@ -544,7 +728,11 @@ function runningTabCard(tab) {
         <span class="tag">${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span>
         ${statusChip(latestActive.status)}
       </div>
-      <button type="button" class="ghost sm" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} Combined Bill</button>
+      <div class="cust-service-btns">
+        <button type="button" class="subtle sm" data-act="ping-staff" data-type="bill" data-table="${esc(tab.table)}" data-total="${tab.total}">${IC.receipt} Request Bill</button>
+        <button type="button" class="ghost sm" data-act="ping-staff" data-type="waiter" data-table="${esc(tab.table)}" data-total="0">${IC.bell} Call Waiter</button>
+        <button type="button" class="ghost sm" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} Bill</button>
+      </div>
     </div>
     <p class="track-msg">${msg}</p>
     <div class="track-rail">
@@ -578,27 +766,36 @@ function runningTabCard(tab) {
 }
 
 function settledCard(o) {
-  const pm = o.pay === "upi" ? "UPI / QR" : o.pay === "card" ? "Card" : "Cash";
+  const paidOrders = S.orders.filter((x) => x.paid && (S.mineIds.includes(x.id) || String(x.table) === qrTable()));
+  const settled = groupSettledBill(paidOrders, o.table);
+  const pm = settled.pay === "upi" ? "UPI / QR" : settled.pay === "card" ? "Card" : "Cash";
+  const revUrl = String(window.GOOGLE_REVIEW_URL || "").trim();
+  const safeRev = /^https?:\/\//i.test(revUrl) ? revUrl : "";
   return `<section class="track-card is-ready" aria-live="polite">
     <div class="track-head">
       <div class="track-title">
         <b>Table ${esc(o.table)} · Bill Settled</b>
         <span class="tag g">Paid · ${esc(pm)}</span>
+        <span class="tag mono">${inr(settled.total)}</span>
       </div>
       <div class="row-wrap">
-        <button type="button" class="ghost sm" data-act="receipt" data-id="${o.id}">${IC.receipt} Receipt</button>
+        <button type="button" class="ghost sm" data-act="settled-bill" data-table="${esc(o.table)}">${IC.receipt} Full Receipt</button>
         <button type="button" class="subtle sm" data-act="clear">Dismiss</button>
       </div>
     </div>
     <p class="track-msg" style="margin-bottom:0">Thank you for visiting Brew &amp; Bite Café! Hope to see you again soon.</p>
+    ${safeRev ? `<a class="review-cta" href="${esc(safeRev)}" target="_blank" rel="noopener">★ Rate us on Google</a>` : ""}
   </section>`;
 }
 
 function menuCard(i) {
-  const q = S.cart[i.id] || 0;
+  const q = baseQtyInCart(i.id);
   const out = isOut(i);
   const cl = !openState().open;
   const img = photoFor(i);
+  const badge = badgeFor(i);
+  const badgeCls = /special/i.test(badge) ? "special" : /new/i.test(badge) ? "new" : "";
+  const hasOpts = !!CUSTOM_OPTS[i.cat];
   const media = img
     ? `<img src="${esc(img)}" alt="${esc(i.name)}" loading="lazy" onerror="this.outerHTML='<div class=&quot;item-fallback&quot;>${esc(i.e || "☕")}</div>'">`
     : `<div class="item-fallback">${esc(i.e || "☕")}</div>`;
@@ -613,6 +810,7 @@ function menuCard(i) {
     <div class="item-media">
       ${media}
       <span class="item-cat-tag">${esc(i.cat)}</span>
+      ${badge && !out ? `<span class="item-badge ${badgeCls}">${esc(badge)}</span>` : ""}
       ${out ? `<span class="item-out-badge">Sold out</span>` : ""}
     </div>
     <div class="item-body">
@@ -621,11 +819,49 @@ function menuCard(i) {
       </div>
       <p class="item-desc">${esc(i.desc || "House special crafted fresh to order.")}</p>
       <div class="item-foot">
-        <span class="price">${inr(i.price)}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="price">${inr(i.price)}</span>
+          ${hasOpts && !out && !cl ? `<button type="button" class="cust-link-btn" data-act="customize" data-id="${i.id}">+ Customize</button>` : ""}
+        </div>
         ${cta}
       </div>
     </div>
   </article>`;
+}
+
+function combosSectionHtml() {
+  if (S.cat !== "All" || S.search.trim() || !openState().open) return "";
+  return `<section class="combos-section" aria-label="Café Combos">
+    <div class="combos-head">
+      <h2>Value Combos</h2>
+      <span>Tap once to add both items &amp; save</span>
+    </div>
+    <div class="combos-strip">
+      ${COMBOS.map((c) => {
+        const key = "combo_" + c.id;
+        const q = S.cart[key] || 0;
+        const anyOut = c.itemIds.some((id) => S.stock[id] && S.stock[id].out);
+        return `<article class="combo-card">
+          <div class="combo-top">
+            <span class="tag" style="font-size:10.5px;background:var(--surface)">COMBO</span>
+            <span class="combo-save">Save ${inr(c.mrp - c.price)}</span>
+          </div>
+          <h3>${esc(c.name)}</h3>
+          <p>${esc(c.desc)}</p>
+          <div class="combo-foot">
+            <span class="price combo-price">${inr(c.price)} <s>${inr(c.mrp)}</s></span>
+            ${
+              anyOut
+                ? `<span class="sold-label">Unavailable</span>`
+                : q
+                  ? `<div class="qty"><button type="button" data-act="dec" data-id="${key}">−</button><b>${q}</b><button type="button" data-act="inc" data-id="${key}">+</button></div>`
+                  : `<button type="button" class="sm" data-act="inc" data-id="${key}">Add Combo +</button>`
+            }
+          </div>
+        </article>`;
+      }).join("")}
+    </div>
+  </section>`;
 }
 
 function menuGridHtml() {
@@ -676,6 +912,8 @@ function vCust() {
       <p>${tab && tab.rounds ? "Want something else? Add more items anytime — everything goes onto one single bill at the counter." : "Order from your table and pay cash or scan QR at the counter when you're done."}</p>
     </div>
   </section>
+
+  ${combosSectionHtml()}
 
   <div class="menu-toolbar">
     <div class="chips" role="tablist" aria-label="Menu categories">
@@ -977,7 +1215,8 @@ function hourlyActivityHtml(orders) {
 
 function ownerOrdersTableHtml() {
   const q = S.orderSearch.trim().toLowerCase();
-  const list = [...S.orders]
+  const baseList = filterByRange(S.orders, S.ownerRange);
+  const list = [...baseList]
     .filter((o) => {
       if (S.orderFilter === "open" && ["served", "cancelled", "pending"].includes(o.status)) return false;
       if (S.orderFilter === "unpaid" && (o.paid || o.status === "cancelled")) return false;
@@ -993,10 +1232,10 @@ function ownerOrdersTableHtml() {
       );
     })
     .sort((a, b) => b.ts - a.ts)
-    .slice(0, S.ownerTab === "orders" ? 60 : 12);
+    .slice(0, S.ownerTab === "orders" ? 100 : 12);
 
   if (!list.length) {
-    return `<tr><td colspan="7"><div class="empty-state" style="padding:26px">${IC.orders}<b>No orders found</b><p>Orders placed by customers will appear here in real time.</p></div></td></tr>`;
+    return `<tr><td colspan="7"><div class="empty-state" style="padding:26px">${IC.orders}<b>No orders in this range</b><p>Try switching to 7 Days or All Time, or wait for new incoming orders.</p></div></td></tr>`;
   }
   return list
     .map((x) => {
@@ -1015,6 +1254,7 @@ function ownerOrdersTableHtml() {
           : x.pay === "upi"
             ? "Pending UPI"
             : "Open tab";
+      const pm = prepMinutes(x);
       return `<tr>
         <td class="mono"><b>#${esc(x.id.slice(-4).toUpperCase())}</b></td>
         <td>${esc(x.name || "Guest")}${x.phone ? `<div style="font-size:11.5px;color:var(--mut)">${esc(x.phone)}</div>` : ""}</td>
@@ -1024,7 +1264,7 @@ function ownerOrdersTableHtml() {
           <span class="tag ${x.paid ? "g" : x.status === "cancelled" ? "b" : "w"}">${esc(payLabel)}</span>
           ${!x.paid && x.status !== "cancelled" ? ` <button type="button" class="subtle sm" data-act="settle-qr" data-table="${esc(x.table)}" style="margin-left:4px">QR Pay</button>` : ""}
         </td>
-        <td><span class="tag ${stCls}">${esc(x.status)}</span></td>
+        <td><span class="tag ${stCls}">${esc(x.status)}</span>${pm !== null ? ` <small style="color:var(--mut);font-family:var(--font-mono)">${pm}m</small>` : ""}</td>
         <td>
           <div class="row-wrap">
             ${!x.paid && x.status !== "cancelled" ? `<button type="button" class="ghost sm" data-act="table-bill" data-table="${esc(x.table)}">${IC.receipt} Table Bill</button>` : `<button type="button" class="ghost sm" data-act="receipt" data-id="${x.id}">${IC.receipt} Bill</button>`}
@@ -1048,11 +1288,11 @@ function ownerOrdersSection(showFullControls = true) {
     <div class="row" style="flex-wrap:wrap;gap:12px">
       <div>
         <h3>${showFullControls ? "Orders log" : "Recent orders"}</h3>
-        <p class="panel-sub">${showFullControls ? "Filter, confirm payments, and open printable bills." : "Latest incoming orders across all tables."}</p>
+        <p class="panel-sub">${showFullControls ? "Filter, confirm payments, and open printable bills." : "Latest orders in selected date range."}</p>
       </div>
       ${
         showFullControls
-          ? `<div class="search-wrap" style="width:220px">${IC.search}<input id="osearch" type="search" placeholder="Search #, table, name…" value="${esc(S.orderSearch)}" aria-label="Search orders" /></div>`
+          ? `<div class="row-wrap"><div class="search-wrap" style="width:210px">${IC.search}<input id="osearch" type="search" placeholder="Search #, table, name…" value="${esc(S.orderSearch)}" aria-label="Search orders" /></div><button type="button" class="ghost sm" data-act="export-csv">Export CSV</button></div>`
           : `<button type="button" class="ghost sm" data-act="otab" data-v="orders">View all ${IC.arrowRight}</button>`
       }
     </div>
@@ -1117,6 +1357,31 @@ function ownerMenuSection() {
         <button type="button" data-act="add">Add item</button>
       </div>
     </div>
+  </section>`;
+}
+
+function requestsBanner() {
+  const active = (S.requests || []).filter((r) => !r.resolved).sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  if (!active.length) return "";
+  return `<section class="req-alert" aria-live="polite">
+    <div class="row">
+      <div class="row-wrap">${IC.bell}<b style="font-size:15.5px">Table Requests</b><span class="badge">${active.length}</span></div>
+      <span class="tag i">Live alerts</span>
+    </div>
+    ${active
+      .map(
+        (r) => `<div class="req-item">
+          <div>
+            <b>Table ${esc(r.table)}</b> — ${r.type === "bill" ? `requested the bill <b class="mono">(${inr(r.total)})</b>` : "called for a waiter"}
+            <div style="font-size:11.5px;color:var(--mut)">${Math.max(0, Math.floor((Date.now() - (r.ts || Date.now())) / 60000)) < 1 ? "just now" : Math.floor((Date.now() - (r.ts || Date.now())) / 60000) + "m ago"}</div>
+          </div>
+          <div class="row-wrap">
+            ${r.type === "bill" ? `<button type="button" class="sm" data-act="settle-qr" data-table="${esc(r.table)}">${IC.qr} Show QR</button>` : ""}
+            <button type="button" class="ghost sm" data-act="req-done" data-id="${r.id}">${IC.check} Done</button>
+          </div>
+        </div>`,
+      )
+      .join("")}
   </section>`;
 }
 
@@ -1195,10 +1460,14 @@ function ownerTableTabsSection() {
               <div class="ln tot"><span>Total Bill</span><span class="tabular">${inr(tab.total)}</span></div>
             </div>
 
-            <div class="tab-actions">
-              <button type="button" class="ok-btn" data-act="settle-cash" data-table="${esc(tab.table)}">${IC.wallet} Cash Paid</button>
+            <div class="tab-actions-3">
+              <button type="button" class="ok-btn" data-act="settle-cash-modal" data-table="${esc(tab.table)}">${IC.wallet} Cash Paid</button>
               <button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>
-              <button type="button" class="ghost sm full" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} Print Combined Bill</button>
+              <div class="sm-row">
+                <button type="button" class="ghost sm" data-act="edit-tab" data-table="${esc(tab.table)}">Edit</button>
+                <button type="button" class="ghost sm" data-act="move-tab" data-table="${esc(tab.table)}">Move</button>
+                <button type="button" class="ghost sm" data-act="table-bill" data-table="${esc(tab.table)}">Bill</button>
+              </div>
             </div>
           </article>`,
         )
@@ -1207,14 +1476,22 @@ function ownerTableTabsSection() {
   `;
 }
 
+function ownerRangeToggle() {
+  const ranges = [["today", "Today"], ["week", "7 Days"], ["all", "All Time"]];
+  return `<div class="seg-filter" role="tablist" aria-label="Date range">
+    ${ranges.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.ownerRange === k}" class="${S.ownerRange === k ? "on" : ""}" data-act="orange" data-v="${k}">${l}</button>`).join("")}
+  </div>`;
+}
+
 function vOwner() {
-  const o = S.orders;
+  const o = filterByRange(S.orders, S.ownerRange);
   const tabs = openTableTabs();
+  const activeReqs = (S.requests || []).filter((r) => !r.resolved).length;
   const rev = o.filter((x) => x.paid).reduce((a, x) => a + (x.total || 0), 0);
   const due = tabs.reduce((a, t) => a + t.total, 0);
-  const all = rev + due;
-  const openCount = o.filter((x) => !["served", "cancelled", "pending"].includes(x.status)).length;
-  const pendCount = o.filter((x) => x.status === "pending").length;
+  const all = o.filter((x) => x.status !== "cancelled").reduce((a, x) => a + (x.total || 0), 0);
+  const avgPrep = avgPrepMinutes(o);
+  const pendCount = S.orders.filter((x) => x.status === "pending").length;
   const tally = {};
   const revByItem = {};
   const pays = { counter: 0, upi: 0, open: 0, card: 0 };
@@ -1232,7 +1509,7 @@ function vOwner() {
 
   const navItems = [
     ["overview", "Overview", IC.grid, 0],
-    ["tables", "Table Bills", IC.qr, tabs.length],
+    ["tables", "Table Bills", IC.qr, tabs.length + activeReqs],
     ["orders", "Orders", IC.orders, pendCount],
     ["menu", "Menu Manager", IC.coffee, 0],
     ["hours", "Hours & QR", IC.clock, 0],
@@ -1244,13 +1521,15 @@ function vOwner() {
       <div class="page-head">
         <div>
           <h1>Overview</h1>
-          <p>Live snapshot of open table bills, collected revenue, and kitchen flow.</p>
+          <p>Live snapshot of open table bills, revenue, prep speed, and service pings.</p>
         </div>
         <div class="row-wrap">
-          <button type="button" class="sm" data-act="otab" data-v="tables">${IC.qr} Open Table Bills (${tabs.length})</button>
-          <a href="qr.html" class="btn ghost sm">${IC.printer} Table QRs</a>
+          ${ownerRangeToggle()}
+          <button type="button" class="ghost sm" data-act="day-summary">Closing Summary</button>
+          <button type="button" class="ghost sm" data-act="export-csv">CSV</button>
         </div>
       </div>
+      ${requestsBanner()}
       ${
         tabs.length
           ? `<section class="panel-card" style="padding:16px 18px">
@@ -1279,7 +1558,7 @@ function vOwner() {
         <div class="stat-card">
           <div class="stat-label"><span>Collected revenue</span><span class="stat-icon">${IC.wallet}</span></div>
           <div class="stat-val">${inr(rev)}</div>
-          <div class="stat-sub">Unpaid tabs: ${inr(due)}</div>
+          <div class="stat-sub">Open tabs: ${inr(due)}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label"><span>Open table tabs</span><span class="stat-icon">${IC.qr}</span></div>
@@ -1287,20 +1566,20 @@ function vOwner() {
           <div class="stat-sub">${inr(due)} due at counter</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label"><span>Total orders</span><span class="stat-icon">${IC.orders}</span></div>
+          <div class="stat-label"><span>Orders (${S.ownerRange === "today" ? "today" : S.ownerRange === "week" ? "7d" : "all"})</span><span class="stat-icon">${IC.orders}</span></div>
           <div class="stat-val">${o.length}</div>
           <div class="stat-sub">Avg: ${inr(o.length ? Math.round(all / o.length) : 0)}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label"><span>Active in kitchen</span><span class="stat-icon">${IC.flame}</span></div>
-          <div class="stat-val">${openCount}</div>
-          <div class="stat-sub">${pendCount ? pendCount + " legacy pending" : "All kitchen live"}</div>
+          <div class="stat-label"><span>Avg prep time</span><span class="stat-icon">${IC.clock}</span></div>
+          <div class="stat-val">${avgPrep !== null ? avgPrep + "m" : "—"}</div>
+          <div class="stat-sub">${avgPrep !== null ? "Kitchen ready speed" : "Tracks on ready orders"}</div>
         </div>
       </section>
       <div class="charts-grid">
         <section class="panel-card">
           <h3>Top sellers</h3>
-          <p class="panel-sub">Highest volume dishes ordered</p>
+          <p class="panel-sub">Highest volume dishes in selected range</p>
           ${
             top.length
               ? `<div class="rank-list">${top
@@ -1327,7 +1606,7 @@ function vOwner() {
         <div class="row">
           <div>
             <h3>Hourly order volume</h3>
-            <p class="panel-sub">Peak café hours today (9 AM – 8 PM IST)</p>
+            <p class="panel-sub">Peak café hours (9 AM – 8 PM IST)</p>
           </div>
         </div>
         ${hourlyActivityHtml(o)}
@@ -1339,9 +1618,10 @@ function vOwner() {
       <div class="page-head">
         <div>
           <h1>Table Bills</h1>
-          <p>Every order from a table merges into one running bill. Settle Cash or generate an instant UPI QR at the counter.</p>
+          <p>Edit items, shift tables, calculate cash change, or generate an instant UPI QR at the counter.</p>
         </div>
       </div>
+      ${requestsBanner()}
       ${ownerTableTabsSection()}
     `;
   } else if (S.ownerTab === "orders") {
@@ -1349,9 +1629,12 @@ function vOwner() {
       <div class="page-head">
         <div>
           <h1>Orders</h1>
-          <p>Track all individual rounds, open combined table bills, and print receipts.</p>
+          <p>Filter orders by date range, export CSV, and open combined table bills.</p>
         </div>
-        <button type="button" class="sm" data-act="otab" data-v="tables">${IC.qr} Go to Table Bills (${tabs.length})</button>
+        <div class="row-wrap">
+          ${ownerRangeToggle()}
+          <button type="button" class="sm" data-act="otab" data-v="tables">${IC.qr} Table Bills (${tabs.length})</button>
+        </div>
       </div>
       ${pendingUpiBox()}
       ${ownerOrdersSection(true)}
@@ -1416,7 +1699,7 @@ const authed = () => {
   if (FB) {
     const u = FB.auth.currentUser,
       E = window.STAFF_EMAILS || {};
-    return !!u && (u.email === E[r] || u.email === E.owner);
+    return !!u && u.emailVerified === true && (u.email === E[r] || u.email === E.owner);
   }
   return (
     ss.get("cafe_auth_" + r) === "1" ||
@@ -1488,18 +1771,22 @@ function receipt(o) {
   $("#modal").classList.add("open");
 }
 
-function combinedReceipt(tab) {
+function combinedReceipt(tab, isSettled = false) {
   const L = (a, b, c = "") =>
     `<div class="ln ${c}"><span>${a}</span><span class="tabular">${b}</span></div>`;
+  const pm = tab.pay === "upi" ? "UPI / QR" : tab.pay === "card" ? "Card" : "Cash";
+  const stamp = isSettled
+    ? `<span class="receipt-stamp tag g">Paid · ${esc(pm)} · ${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span>`
+    : `<span class="receipt-stamp tag w">Due at counter · ${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span>`;
   $("#modal").innerHTML = `<div class="sheet">
     <div class="sheet-handle"></div>
     <div class="receipt-card" id="receipt">
       <div class="receipt-brand">
         <h2>Brew &amp; Bite Café</h2>
-        <span>Combined Table Bill · Table ${esc(tab.table)}</span>
-        <div><span class="receipt-stamp tag w">Due at counter · ${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span></div>
+        <span>${isSettled ? "Final Settled Bill" : "Combined Table Bill"} · Table ${esc(tab.table)}</span>
+        <div>${stamp}</div>
       </div>
-      ${L("Table " + esc(tab.table), new Date().toLocaleString("en-IN"))}
+      ${L("Table " + esc(tab.table), new Date(tab.lastTs || Date.now()).toLocaleString("en-IN"))}
       <div style="font-size:12.5px;color:var(--mut);margin-bottom:10px">Includes rounds: ${tab.orders.map((o) => "#" + esc(o.id.slice(-4).toUpperCase())).join(", ")}</div>
       <div style="border-top:1px dashed var(--line-strong);padding-top:8px">
         ${tab.items.map((x) => L(`${x.q} × ${esc(x.n)}`, inr(x.p * x.q))).join("")}
@@ -1509,11 +1796,11 @@ function combinedReceipt(tab) {
         ${L("GST (5%)", inr(tab.gst))}
         ${L("Combined Total", inr(tab.total), "tot")}
       </div>
-      <p style="text-align:center;color:var(--mut);font-size:12.5px;margin:12px 0 0">Pay Cash or scan QR at the counter · Thank you!</p>
+      <p style="text-align:center;color:var(--mut);font-size:12.5px;margin:12px 0 0">${isSettled ? "Thank you for visiting Brew & Bite Café!" : "Pay Cash or scan QR at the counter · Thank you!"}</p>
     </div>
     <div class="row noprint" style="margin-top:16px">
       <button type="button" class="ghost" data-act="close">Close</button>
-      ${route() === "owner" ? `<button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>` : ""}
+      ${route() === "owner" && !isSettled ? `<button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>` : ""}
       <button type="button" class="ghost" data-act="print">${IC.printer} Print</button>
     </div>
   </div>`;
@@ -1553,7 +1840,7 @@ function settleQrModal(tab) {
     </div>
     <div class="tab-actions noprint" style="margin-top:14px">
       <button type="button" class="ok-btn" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="upi">${IC.check} Online Paid (UPI)</button>
-      <button type="button" class="ghost" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="counter">${IC.wallet} Cash Paid</button>
+      <button type="button" class="ghost" data-act="settle-cash-modal" data-table="${esc(tab.table)}">${IC.wallet} Cash Calculator</button>
       <button type="button" class="ghost sm full" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} View / Print Combined Bill</button>
     </div>
   </div>`;
@@ -1570,6 +1857,214 @@ function settleQrModal(tab) {
   }
 }
 
+/* Cash Change Calculator Modal */
+function cashChangeHtml(total, recvVal) {
+  const recv = recvVal === "" || recvVal === null ? total : Number(recvVal);
+  if (isNaN(recv) || recv < 0) return "";
+  const diff = recv - total;
+  return diff >= 0
+    ? `<div class="change-readout"><span>Change to return</span><b>${inr(diff)}</b></div>`
+    : `<div class="change-readout short"><span>Amount still short</span><b>${inr(-diff)}</b></div>`;
+}
+function cashSettleModal(tab) {
+  S.cashRecv = String(tab.total);
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="row">
+      <div class="row-wrap">
+        <h2 style="font-size:22px">Cash Payment · Table ${esc(tab.table)}</h2>
+        <span class="tag mono">${inr(tab.total)}</span>
+      </div>
+      <button type="button" class="icon-btn" data-act="close" aria-label="Close cash modal">${IC.x}</button>
+    </div>
+    <div style="margin-top:12px">
+      <label class="field-lbl" for="cash-recv">Cash received (₹)</label>
+      <input id="cash-recv" type="number" min="0" inputmode="numeric" value="${tab.total}" data-total="${tab.total}" style="font-family:var(--font-mono);font-size:22px;font-weight:700;text-align:center" />
+      <div class="denom-row">
+        <button type="button" data-act="cash-preset" data-v="${tab.total}">Exact</button>
+        <button type="button" data-act="cash-preset" data-v="500">₹500</button>
+        <button type="button" data-act="cash-preset" data-v="1000">₹1000</button>
+        <button type="button" data-act="cash-preset" data-v="2000">₹2000</button>
+      </div>
+      <div id="cash-change-box">${cashChangeHtml(tab.total, tab.total)}</div>
+    </div>
+    <div class="tab-actions noprint" style="margin-top:16px">
+      <button type="button" class="ghost" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Switch to QR</button>
+      <button type="button" class="ok-btn" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="counter">${IC.check} Confirm Cash Paid</button>
+    </div>
+  </div>`;
+  $("#modal").classList.add("open");
+}
+
+/* Move Table Modal (1–20) */
+function moveTableModal(tab) {
+  const busyMap = {};
+  openTableTabs().forEach((t) => (busyMap[t.table] = t.total));
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="row">
+      <h2 style="font-size:22px">Move Table ${esc(tab.table)}</h2>
+      <button type="button" class="icon-btn" data-act="close" aria-label="Close move modal">${IC.x}</button>
+    </div>
+    <p class="panel-sub" style="margin-top:4px">Pick the new table. If that table already has an open bill, both tabs merge automatically.</p>
+    <div class="tbl-pick-grid">
+      ${Array.from({ length: 20 }, (_, i) => {
+        const n = String(i + 1);
+        const cur = n === String(tab.table);
+        const busy = !cur && busyMap[n];
+        return `<button type="button" class="tbl-pick-btn ${cur ? "cur" : busy ? "busy" : ""}" ${cur ? "disabled" : `data-act="do-move-tab" data-from="${esc(tab.table)}" data-to="${n}"`}>
+          <span>T${n}</span>
+          <small>${cur ? "Current" : busy ? inr(busy) : "Free"}</small>
+        </button>`;
+      }).join("")}
+    </div>
+  </div>`;
+  $("#modal").classList.add("open");
+}
+
+/* Edit Open Tab Items Modal */
+function editTabModal(tab) {
+  const rows = [];
+  tab.orders.forEach((o) => {
+    (o.items || []).forEach((it, idx) => {
+      rows.push({ orderId: o.id, idx, n: it.n, p: it.p, q: it.q, status: o.status });
+    });
+  });
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="row">
+      <div class="row-wrap">
+        <h2 style="font-size:22px">Edit Table ${esc(tab.table)} Tab</h2>
+        <span class="tag mono">${inr(tab.total)}</span>
+      </div>
+      <button type="button" class="icon-btn" data-act="close" aria-label="Close edit modal">${IC.x}</button>
+    </div>
+    <p class="panel-sub" style="margin:4px 0 12px">Adjust quantities or remove mistaken items. Totals recalculate instantly.</p>
+    <div id="edit-tab-list">
+      ${rows
+        .map(
+          (r) => `<div class="edit-tab-item">
+            <div style="min-width:0">
+              <div style="font-weight:600;font-size:13.5px">${esc(r.n)}</div>
+              <small style="color:var(--mut)">${inr(r.p)} each · #${esc(r.orderId.slice(-4).toUpperCase())} (${esc(r.status)})</small>
+            </div>
+            <div class="row-wrap" style="gap:6px">
+              <div class="qty">
+                <button type="button" data-act="tab-item-qty" data-table="${esc(tab.table)}" data-oid="${r.orderId}" data-idx="${r.idx}" data-delta="-1">−</button>
+                <b>${r.q}</b>
+                <button type="button" data-act="tab-item-qty" data-table="${esc(tab.table)}" data-oid="${r.orderId}" data-idx="${r.idx}" data-delta="1">+</button>
+              </div>
+              <button type="button" class="ghost sm" style="color:var(--bad);padding:6px 8px" data-act="tab-item-del" data-table="${esc(tab.table)}" data-oid="${r.orderId}" data-idx="${r.idx}" aria-label="Remove item">${IC.trash}</button>
+            </div>
+          </div>`,
+        )
+        .join("")}
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="ghost" data-act="close">Done</button>
+      <button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Proceed to QR (${inr(tab.total)})</button>
+    </div>
+  </div>`;
+  $("#modal").classList.add("open");
+}
+
+/* Day-End Closing Summary Modal */
+function dayClosingModal() {
+  const o = filterByRange(S.orders, S.ownerRange);
+  const label = S.ownerRange === "today" ? "Today (" + istDayKey(Date.now()) + ")" : S.ownerRange === "week" ? "Last 7 Days" : "All Time";
+  const valid = o.filter((x) => x.status !== "cancelled");
+  const cashTotal = valid.filter((x) => x.paid && x.pay === "counter").reduce((a, x) => a + (x.total || 0), 0);
+  const upiTotal = valid.filter((x) => x.paid && x.pay === "upi").reduce((a, x) => a + (x.total || 0), 0);
+  const cardTotal = valid.filter((x) => x.paid && x.pay === "card").reduce((a, x) => a + (x.total || 0), 0);
+  const openTotal = valid.filter((x) => !x.paid).reduce((a, x) => a + (x.total || 0), 0);
+  const gstTotal = valid.filter((x) => x.paid).reduce((a, x) => a + (x.gst || 0), 0);
+  const collected = cashTotal + upiTotal + cardTotal;
+  const avgPrep = avgPrepMinutes(valid);
+  const tally = {};
+  valid.forEach((x) => (x.items || []).forEach((i) => (tally[i.n] = (tally[i.n] || 0) + i.q)));
+  const top3 = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const L = (a, b, c = "") => `<div class="ln ${c}"><span>${a}</span><span class="tabular">${b}</span></div>`;
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="receipt-card" id="receipt">
+      <div class="receipt-brand">
+        <h2>Brew &amp; Bite Café</h2>
+        <span>Sales Closing Summary · ${esc(label)}</span>
+      </div>
+      ${L("Total orders", valid.length)}
+      ${L("Collected Revenue", inr(collected), "tot")}
+      <div style="border-top:1px dashed var(--line-strong);margin-top:8px;padding-top:8px">
+        ${L("Cash collected", inr(cashTotal))}
+        ${L("UPI / QR collected", inr(upiTotal))}
+        ${cardTotal ? L("Card collected", inr(cardTotal)) : ""}
+        ${L("GST (5%) included", inr(gstTotal))}
+        ${L("Open / unpaid tabs", inr(openTotal))}
+        ${L("Avg prep time", avgPrep !== null ? avgPrep + " min" : "—")}
+      </div>
+      ${
+        top3.length
+          ? `<div style="border-top:1px dashed var(--line-strong);margin-top:8px;padding-top:8px">
+              <div style="font-size:12px;color:var(--mut);font-weight:700;margin-bottom:4px">TOP SELLERS</div>
+              ${top3.map(([n, q]) => L(esc(n), q + " sold")).join("")}
+            </div>`
+          : ""
+      }
+    </div>
+    <div class="row noprint" style="margin-top:16px">
+      <button type="button" class="ghost" data-act="close">Close</button>
+      <button type="button" class="ghost" data-act="export-csv">Export CSV</button>
+      <button type="button" data-act="print">${IC.printer} Print</button>
+    </div>
+  </div>`;
+  $("#modal").classList.add("open");
+}
+
+/* Customer Item Customization Modal */
+let _custDraft = null;
+function customizeModal(item) {
+  const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
+  _custDraft = {
+    item,
+    size: opts.sizes[0] ? opts.sizes[0].id : "",
+    addons: new Set(),
+  };
+  renderCustomizeModal();
+  $("#modal").classList.add("open");
+}
+function renderCustomizeModal() {
+  if (!_custDraft) return;
+  const { item, size, addons } = _custDraft;
+  const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
+  const szObj = opts.sizes.find((s) => s.id === size);
+  const addSum = opts.addons.filter((a) => addons.has(a.id)).reduce((s, a) => s + a.add, 0);
+  const total = item.price + (szObj ? szObj.add : 0) + addSum;
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="row">
+      <div>
+        <h2 style="font-size:21px">${esc(item.name)}</h2>
+        <div style="font-size:13px;color:var(--mut)">Customize your preparation</div>
+      </div>
+      <button type="button" class="icon-btn" data-act="close" aria-label="Close">${IC.x}</button>
+    </div>
+    ${
+      opts.sizes.length
+        ? `<div class="opt-group"><div class="field-lbl">Size</div><div class="opt-grid">
+            ${opts.sizes.map((s) => `<button type="button" class="opt-pill ${s.id === size ? "on" : ""}" data-act="opt-size" data-v="${s.id}"><span>${esc(s.label)}</span><small>${s.add ? "+" + inr(s.add) : "Base"}</small></button>`).join("")}
+          </div></div>`
+        : ""
+    }
+    ${
+      opts.addons.length
+        ? `<div class="opt-group"><div class="field-lbl">Add-ons &amp; preferences</div><div class="opt-grid">
+            ${opts.addons.map((a) => `<button type="button" class="opt-pill ${addons.has(a.id) ? "on" : ""}" data-act="opt-addon" data-v="${a.id}"><span>${esc(a.label)}</span><small>${a.add ? "+" + inr(a.add) : "Free"}</small></button>`).join("")}
+          </div></div>`
+        : ""
+    }
+    <button type="button" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="opt-add">Add to order · ${inr(total)}</button>
+  </div>`;
+}
+
 function mcart() {
   const box = $("#mcart");
   if (!box) return;
@@ -1581,13 +2076,13 @@ function mcart() {
   box.innerHTML =
     Object.entries(S.cart)
       .map(([id, q]) => {
-        const i = menuList().find((x) => x.id === id);
-        return i
+        const e = cartEntry(id);
+        return e
           ? `<div class="ln">
-              <span style="font-weight:600">${esc(i.name)}</span>
+              <span style="font-weight:600">${esc(e.name)}</span>
               <div class="row-wrap" style="gap:10px">
-                <div class="qty"><button type="button" data-act="dec" data-id="${id}">−</button><b>${q}</b><button type="button" data-act="inc" data-id="${id}">+</button></div>
-                <span class="tabular" style="min-width:60px;text-align:right;font-weight:600">${inr(i.price * q)}</span>
+                <div class="qty"><button type="button" data-act="dec" data-id="${esc(id)}">−</button><b>${q}</b><button type="button" data-act="inc" data-id="${esc(id)}">+</button></div>
+                <span class="tabular" style="min-width:60px;text-align:right;font-weight:600">${inr(e.price * q)}</span>
               </div>
             </div>`
           : "";
@@ -1633,36 +2128,62 @@ function checkout() {
   mcart();
 }
 
+function hex32() {
+  if (crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "").toLowerCase();
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function ensureCustomerAuth() {
+  if (!FB) return "demo";
+  if (FB.auth.currentUser) return FB.auth.currentUser.uid;
+  const cred = await FB.U.signInAnonymously(FB.auth);
+  return cred.user.uid;
+}
+
 async function place() {
   if (!openState().open) return toast("Sorry, we are closed right now.");
+  const items = Object.entries(S.cart)
+    .map(([k, q]) => {
+      const e = cartEntry(k);
+      const qty = Math.floor(Number(q));
+      if (!e || !(qty >= 1 && qty <= 50)) return null;
+      return { n: String(e.name || "Item").trim().slice(0, 120), p: Math.max(0, Number(e.price) || 0), q: qty };
+    })
+    .filter(Boolean);
+  if (!items.length) return toast("Your cart is empty.");
+  if (items.length > 15) return toast("Max 15 distinct items per round — place this round first, then add more.");
+  if (items.some((x) => !(x.p > 0))) return toast("One of the selected items has an invalid price.");
+  const sub = items.reduce((a, x) => a + x.p * x.q, 0);
+  if (!(sub > 0 && sub <= 100000)) return toast("Order subtotal must be between ₹1 and ₹1,00,000.");
+
   const b = $("#pbtn");
   b.disabled = true;
   b.textContent = "Placing order…";
   await sleep(250);
-  const sub = cartSub(),
-    gst = Math.round(sub * 0.05),
+  let uid = "demo";
+  try {
+    uid = await ensureCustomerAuth();
+  } catch (e) {
+    b.disabled = false;
+    mcart();
+    return toast("Enable Anonymous Sign-In in Firebase Auth to place live orders.");
+  }
+  const gst = Math.round(sub * 0.05),
     tb = qrTable(),
-    id =
-      "o" +
-      (crypto.randomUUID
-        ? crypto.randomUUID().replace(/-/g, "")
-        : Date.now() + Math.random().toString(36).slice(2)),
-    items = Object.entries(S.cart)
-      .map(([k, q]) => {
-        const i = menuList().find((x) => x.id === k);
-        return i ? { n: i.name, p: i.price, q } : null;
-      })
-      .filter(Boolean);
+    id = "o" + hex32();
   const order = {
+    uid,
     name: "Guest",
     phone: "",
     waOptIn: false,
     table: tb,
-    note: ($("#cnote") && $("#cnote").value.trim()) || "",
+    note: (($("#cnote") && $("#cnote").value.trim()) || "").slice(0, 200),
     pay: "counter",
     paid: false,
     status: "new",
-    ts: Date.now(),
+    ts: Math.floor(Date.now()),
     sub,
     gst,
     total: sub + gst,
@@ -1677,6 +2198,7 @@ async function place() {
   }
   writeMineIds([...readMineIds(), id]);
   S.cart = {};
+  S.cartMeta = {};
   startOrders();
   render();
   receipt({ ...order, id });
@@ -1730,13 +2252,55 @@ document.addEventListener("click", async (e) => {
     render();
   } else if (a === "inc" || a === "dec") {
     const q = Math.max(0, (S.cart[id] || 0) + (a === "inc" ? 1 : -1));
-    q ? (S.cart[id] = q) : delete S.cart[id];
+    if (q) S.cart[id] = q;
+    else {
+      delete S.cart[id];
+      if (a === "dec" && S.cartMeta[id]) delete S.cartMeta[id];
+      // If pressing - on base item card when customized variants exist, reduce last matching variant
+      if (a === "dec" && !S.cart[id]) {
+        const variantKey = Object.keys(S.cart).find((k) => S.cartMeta[k] && S.cartMeta[k].baseId === id);
+        if (variantKey) {
+          const vq = S.cart[variantKey] - 1;
+          if (vq > 0) S.cart[variantKey] = vq;
+          else { delete S.cart[variantKey]; delete S.cartMeta[variantKey]; }
+        }
+      }
+    }
     render();
     if ($("#mcart") && $("#modal").classList.contains("open")) {
       Object.keys(S.cart).length
         ? mcart()
         : $("#modal").classList.remove("open");
     }
+  } else if (a === "customize" && m) {
+    customizeModal(m);
+  } else if (a === "opt-size" && _custDraft) {
+    _custDraft.size = t.dataset.v;
+    renderCustomizeModal();
+  } else if (a === "opt-addon" && _custDraft) {
+    const v = t.dataset.v;
+    if (_custDraft.addons.has(v)) _custDraft.addons.delete(v);
+    else _custDraft.addons.add(v);
+    renderCustomizeModal();
+  } else if (a === "opt-add" && _custDraft) {
+    const { item, size, addons } = _custDraft;
+    const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
+    const szObj = opts.sizes.find((s) => s.id === size);
+    const chosen = opts.addons.filter((x) => addons.has(x.id));
+    const labels = [];
+    if (szObj && szObj.id !== "reg") labels.push(szObj.label);
+    chosen.forEach((x) => labels.push(x.label));
+    const addPrice = (szObj ? szObj.add : 0) + chosen.reduce((s, x) => s + x.add, 0);
+    const key = labels.length
+      ? `${item.id}__${size || "base"}__${chosen.map((x) => x.id).sort().join("_")}`
+      : item.id;
+    const fullName = labels.length ? `${item.name} (${labels.join(", ")})` : item.name;
+    if (labels.length) S.cartMeta[key] = { name: fullName, price: item.price + addPrice, baseId: item.id };
+    S.cart[key] = (S.cart[key] || 0) + 1;
+    _custDraft = null;
+    $("#modal").classList.remove("open");
+    render();
+    toast(`Added ${fullName}`);
   } else if (a === "checkout") checkout();
   else if (a === "close") $("#modal").classList.remove("open");
   else if (a === "qnote") {
@@ -1766,13 +2330,110 @@ document.addEventListener("click", async (e) => {
     const tb = t.dataset.table || qrTable();
     const src = route() === "customer" ? customerOpenOrders() : S.orders;
     const tab = groupTableBill(src, tb);
-    if (tab.rounds) combinedReceipt(tab);
+    if (tab.rounds) combinedReceipt(tab, false);
     else toast("No unpaid items on Table " + tb);
+  } else if (a === "settled-bill") {
+    const tb = t.dataset.table || qrTable();
+    const paidOrders = S.orders.filter((x) => x.paid && (S.mineIds.includes(x.id) || String(x.table) === String(tb)));
+    const settled = groupSettledBill(paidOrders, tb);
+    if (settled.rounds) combinedReceipt(settled, true);
+    else toast("No settled receipt found");
+  } else if (a === "ping-staff") {
+    const tb = String(t.dataset.table || qrTable());
+    const type = t.dataset.type === "bill" ? "bill" : "waiter";
+    const total = type === "waiter" ? 0 : Math.min(105001, Math.max(0, Number(t.dataset.total || 0)));
+    const reqId = "r" + hex32();
+    t.disabled = true;
+    ensureCustomerAuth()
+      .then((uid) =>
+        B.set("requests", reqId, {
+          uid,
+          table: tb,
+          type,
+          total,
+          resolved: false,
+          ts: Math.floor(Date.now()),
+        }),
+      )
+      .then(() => {
+        toast(type === "bill" ? `Bill requested for Table ${tb}! Counter alerted.` : `Waiter called for Table ${tb}!`);
+        setTimeout(() => { t.disabled = false; }, 12000);
+      })
+      .catch(() => {
+        t.disabled = false;
+        toast("Please wave at our counter staff (enable Anonymous Auth & updated firestore.rules for live bell).");
+      });
+  } else if (a === "req-done") {
+    W(() => B.upd("requests", id, { resolved: true })).then(() => toast("Request cleared"));
   } else if (a === "settle-qr") {
     const tb = t.dataset.table;
     const tab = groupTableBill(S.orders, tb);
     if (tab.rounds) settleQrModal(tab);
     else toast("Table " + tb + " is already settled");
+  } else if (a === "settle-cash-modal") {
+    const tb = t.dataset.table;
+    const tab = groupTableBill(S.orders, tb);
+    if (tab.rounds) cashSettleModal(tab);
+    else toast("Table " + tb + " is already settled");
+  } else if (a === "cash-preset") {
+    const inp = $("#cash-recv");
+    if (inp) {
+      inp.value = t.dataset.v;
+      const tot = Number(inp.dataset.total || 0);
+      const out = $("#cash-change-box");
+      if (out) out.innerHTML = cashChangeHtml(tot, t.dataset.v);
+    }
+  } else if (a === "move-tab") {
+    const tb = t.dataset.table;
+    const tab = groupTableBill(S.orders, tb);
+    if (tab.rounds) moveTableModal(tab);
+  } else if (a === "do-move-tab") {
+    const from = t.dataset.from, to = t.dataset.to;
+    const tab = groupTableBill(S.orders, from);
+    if (!tab.rounds) return $("#modal").classList.remove("open");
+    W(async () => {
+      for (const o of tab.orders) await B.upd("orders", o.id, { table: String(to) });
+    }).then(() => {
+      $("#modal").classList.remove("open");
+      toast(`Moved Table ${from} → Table ${to}`);
+    });
+  } else if (a === "edit-tab") {
+    const tb = t.dataset.table;
+    const tab = groupTableBill(S.orders, tb);
+    if (tab.rounds) editTabModal(tab);
+  } else if (a === "tab-item-qty" || a === "tab-item-del") {
+    const oid = t.dataset.oid;
+    const idx = Number(t.dataset.idx);
+    const tb = t.dataset.table;
+    const o = S.orders.find((x) => x.id === oid);
+    if (!o || !o.items || !o.items[idx]) return;
+    const items = o.items.map((x) => ({ ...x }));
+    if (a === "tab-item-del") items.splice(idx, 1);
+    else {
+      const nq = items[idx].q + Number(t.dataset.delta || 0);
+      if (nq > 50) return toast("Max 50 qty per item line");
+      if (nq <= 0) items.splice(idx, 1);
+      else items[idx].q = nq;
+    }
+    const sub = items.reduce((s, x) => s + x.p * x.q, 0);
+    if (sub > 100000) return toast("Order subtotal cannot exceed ₹1,00,000");
+    const gst = Math.round(sub * 0.05);
+    const patch = items.length ? { items, sub, gst, total: sub + gst } : { items: [], sub: 0, gst: 0, total: 0, status: "cancelled" };
+    W(() => B.upd("orders", oid, patch)).then(() => {
+      toast(items.length ? "Bill updated" : "Order cancelled (no items left)");
+      setTimeout(() => {
+        const refreshed = groupTableBill(S.orders, tb);
+        if (refreshed.rounds) editTabModal(refreshed);
+        else $("#modal").classList.remove("open");
+      }, 60);
+    });
+  } else if (a === "orange") {
+    S.ownerRange = t.dataset.v;
+    render();
+  } else if (a === "export-csv") {
+    exportOrdersCsv(filterByRange(S.orders, S.ownerRange), S.ownerRange);
+  } else if (a === "day-summary") {
+    dayClosingModal();
   } else if (a === "settle-cash" || a === "confirm-table-pay") {
     const tb = t.dataset.table;
     const method = a === "settle-cash" ? "counter" : (t.dataset.method || "upi");
@@ -1801,8 +2462,12 @@ document.addEventListener("click", async (e) => {
         window.open(waLink(o), "_blank", "noopener");
         toast("WhatsApp opened. Tap Send.");
       }
-      // Keep paid=false on served so guests pay one combined bill at the counter when done.
-      W(() => B.upd("orders", id, { status: n }));
+      // Track actual kitchen prep timestamps; keep paid=false until settled at counter.
+      const patch = { status: n };
+      if (n === "preparing" && !o.startedAt) patch.startedAt = Date.now();
+      if (n === "ready" && !o.readyAt) patch.readyAt = Date.now();
+      if (n === "served" && !o.servedAt) patch.servedAt = Date.now();
+      W(() => B.upd("orders", id, patch));
     }
   } else if (a === "wa") {
     const o = S.orders.find((x) => x.id === id);
@@ -1837,7 +2502,8 @@ document.addEventListener("click", async (e) => {
   } else if (a === "add") {
     const n = $("#nn").value.trim(),
       p = Number($("#np").value);
-    if (!n || !(p > 0)) return toast("Enter a valid item name and price");
+    if (!n || n.length > 80 || !Number.isFinite(p) || !(p > 0 && p <= 50000))
+      return toast("Enter a valid item name (max 80 chars) and price (₹1–₹50,000)");
     const k = "m" + Date.now();
     W(() =>
       B.set("menu", k, {
@@ -1854,10 +2520,11 @@ document.addEventListener("click", async (e) => {
       toast("Item added");
     });
   } else if (a === "hours") {
-    const o = $("#hopen").value,
-      c = $("#hclose").value,
+    const o = $("#hopen").value || "09:00",
+      c = $("#hclose").value || "22:00",
       mode = $("#hmode").value;
-    if (mode === "auto" && (!o || !c)) return toast("Please set both times");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(o) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(c))
+      return toast("Please enter valid opening and closing times (HH:MM)");
     W(() => B.set("settings", "hours", { open: o, close: c, mode })).then(() =>
       toast("Café hours saved"),
     );
@@ -1879,10 +2546,16 @@ document.addEventListener("click", async (e) => {
         FB.auth,
         (window.STAFF_EMAILS || {})[r] || "",
         v,
-      ).catch(() => {
-        toast("Wrong password");
-        $("#pin").value = "";
-      });
+      )
+        .then((cred) => {
+          if (cred && cred.user && !cred.user.emailVerified) {
+            toast("Staff email is not verified yet in Firebase Authentication.");
+          }
+        })
+        .catch(() => {
+          toast("Wrong password");
+          $("#pin").value = "";
+        });
     } else if (v === PINS[r]) {
       ss.set(k, "1");
       render();
@@ -1915,6 +2588,10 @@ document.addEventListener("input", (e) => {
     S.stockSearch = e.target.value;
     const g = $("#chef-stock-grid");
     if (g) g.innerHTML = stockGridHtml();
+  } else if (e.target.id === "cash-recv") {
+    const tot = Number(e.target.dataset.total || 0);
+    const out = $("#cash-change-box");
+    if (out) out.innerHTML = cashChangeHtml(tot, e.target.value);
   }
 });
 
@@ -1960,6 +2637,13 @@ async function initFB(cfg) {
     db = F.getFirestore(app),
     auth = U.getAuth(app);
   FB = { U, auth };
+  if (route() === "customer" && !auth.currentUser) {
+    try {
+      await U.signInAnonymously(auth);
+    } catch (e) {
+      console.warn("Anonymous auth not enabled yet:", e);
+    }
+  }
   const un = (c) => c.docs.map((d) => ({ ...d.data(), id: d.id }));
   return {
     mode: "live",
@@ -2041,10 +2725,16 @@ function trackMine(l) {
   });
 }
 
+let unReq = null;
+
 function startOrders() {
   if (unOrd) {
     unOrd();
     unOrd = null;
+  }
+  if (unReq) {
+    unReq();
+    unReq = null;
   }
   unOrds.forEach((fn) => {
     try {
@@ -2054,14 +2744,21 @@ function startOrders() {
   unOrds = [];
   custOrdMap = {};
   seen = null;
+  seenReq = null;
   lastStMap = {};
   const staff = !!PINS[route()],
     live = B.mode === "live" && FB;
   if (live && staff && !authed()) {
     S.orders = [];
+    S.requests = [];
     return;
   }
   if (live && !staff) {
+    if (!FB.auth.currentUser) {
+      S.orders = [];
+      render();
+      return;
+    }
     const ids = readMineIds();
     S.mineIds = ids;
     if (!ids.length) {
@@ -2099,6 +2796,24 @@ function startOrders() {
     trackMine(l);
     render();
   });
+  if (route() === "owner") {
+    unReq = B.sub("requests", (l) => {
+      const active = l.filter((r) => !r.resolved);
+      const fresh = seenReq && active.find((r) => !seenReq.has(r.id));
+      if (fresh) {
+        notify(
+          fresh.type === "bill"
+            ? `Table ${fresh.table} requested the bill!`
+            : `Table ${fresh.table} called a waiter!`,
+          fresh.type === "bill" ? `Total ${inr(fresh.total)}` : "Check Table Bills tab.",
+          "req-" + fresh.id,
+        );
+      }
+      seenReq = new Set(active.map((r) => r.id));
+      S.requests = l;
+      render();
+    });
+  }
 }
 
 if ("serviceWorker" in navigator)

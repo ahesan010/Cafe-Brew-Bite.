@@ -1,24 +1,292 @@
 rules_version = '2';
+
+// Assumed Data Model (Brew & Bite Café):
+// - menu/{id}: Public menu catalog (id length 1..64). Fields: optional id (== doc id), name (trimmed 1..80), price (0..50000),
+//              cat ('Coffee'|'Food'|'Dessert'|'Coolers'), optional e (<=12), desc (<=300), badge (<=30), img (assets/ or https://, <=300).
+// - stock/{id}: Live item availability (id length 1..64). Fields: optional id (== doc id), out (bool).
+// - settings/hours: Cafe hours config (only doc 'hours'). Fields: optional id ('hours'), open/close ('HH:MM'), mode ('auto'|'open'|'closed').
+// - orders/{id}: Random UUID ID ('o' + 32 lowercase hex). Fields: uid (immutable, == auth.uid on create),
+//                name ('Guest' on create, <=40), phone ('' on create, <=20), waOptIn (false on create),
+//                table ('1'..'20'), note (<=200), pay ('counter' on create), paid (false on create),
+//                status ('new' on create), ts (server-bounded epoch ms int, immutable),
+//                sub/gst/total (sub == sum(item.p * item.q), gst ~5% +/-0.51, total == sub + gst),
+//                items (1..15 validated {n,p,q} maps on create; 0 allowed on owner cancel),
+//                optional startedAt/readyAt/servedAt (write-once, transition-matched, server-bounded int),
+//                waSent (bool, false->true), waError (string, server-only).
+// - requests/{id}: Random UUID ID ('r' + 32 lowercase hex). Fields: uid (immutable, == auth.uid on create),
+//                  table ('1'..'20'), type ('bill'|'waiter'), total (0 for waiter, 0..105001 for bill),
+//                  resolved (false on create, true on owner resolve), ts (server-bounded epoch ms int, immutable).
+//
+// Access Matrix:
+// - menu:     get/list: public; create/update/delete: owner only (email verified).
+// - stock:    get/list: public; create/update/delete: staff (chef or owner, email verified).
+// - settings: get/list: public; create/update/delete: owner only, doc id == 'hours'.
+// - orders:   get: staff or owning anonymous customer (resource != null && uid == auth.uid);
+//             list: staff only;
+//             create: authenticated (incl. anonymous) when cafe mode != 'closed', strict pay-at-counter schema, UUIDv4 id,
+//                     validated items, exact sub == sum(item.p * item.q), ~5% GST, total == sub + gst & server-bounded ts;
+//             update: chef (forward transitions + write-once server-bounded timestamps, or non-cancelled legacy UPI verify)
+//                     / owner (settlement, move table, edit items with sub == sum(items); immutable attribution fields);
+//             delete: owner only.
+// - requests: get/list/update/delete: owner only (update only resolved: false->true);
+//             create: authenticated (incl. anonymous) with strict schema, waiter total==0, UUIDv4 id, uid binding & server-bounded ts.
+//
+// Production Warning: Replace placeholder @mycafe.com staff emails with café-owned verified accounts
+// (matching firebase-config.js), disable public Email/Password self-registration, enable Anonymous Auth,
+// and enable App Check + Cloud Function order pricing before high-traffic public launch.
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Change both emails to the ones you created in Authentication.
-    function isChef()  { return request.auth != null && request.auth.token.email == 'chef@mycafe.com'; }
-    function isOwner() { return request.auth != null && request.auth.token.email == 'owner@mycafe.com'; }
+    function isAuthenticated() { return request.auth != null; }
+
+    function isChef() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') == 'chef@mycafe.com';
+    }
+    function isOwner() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') == 'owner@mycafe.com';
+    }
     function isStaff() { return isChef() || isOwner(); }
 
-    match /menu/{id}  { allow read: if true; allow write: if isOwner(); }
-    match /stock/{id} { allow read: if true; allow write: if isStaff(); }
-    match /settings/{id} { allow read: if true; allow write: if isOwner(); }
+    function isValidTable(t) {
+      return t is string && t.size() >= 1 && t.size() <= 2 && t.matches('^([1-9]|1[0-9]|20)$');
+    }
+
+    function isServerBoundedTs(ts) {
+      return ts is int
+        && ts >= request.time.toMillis() - 300000
+        && ts <= request.time.toMillis() + 60000;
+    }
+
+    function isValidItem(it) {
+      return it is map
+        && it.keys().hasAll(['n', 'p', 'q'])
+        && it.keys().hasOnly(['n', 'p', 'q'])
+        && it.n is string && it.n.trim().size() >= 1 && it.n.size() <= 120
+        && it.p is number && it.p >= 0 && it.p <= 50000
+        && it.q is int && it.q >= 1 && it.q <= 50;
+    }
+
+    function isValidItemsUpTo15(items, requirePositive) {
+      return items is list
+        && items.size() <= 15
+        && (items.size() <= 0 || (isValidItem(items[0]) && (!requirePositive || items[0].p > 0)))
+        && (items.size() <= 1 || (isValidItem(items[1]) && (!requirePositive || items[1].p > 0)))
+        && (items.size() <= 2 || (isValidItem(items[2]) && (!requirePositive || items[2].p > 0)))
+        && (items.size() <= 3 || (isValidItem(items[3]) && (!requirePositive || items[3].p > 0)))
+        && (items.size() <= 4 || (isValidItem(items[4]) && (!requirePositive || items[4].p > 0)))
+        && (items.size() <= 5 || (isValidItem(items[5]) && (!requirePositive || items[5].p > 0)))
+        && (items.size() <= 6 || (isValidItem(items[6]) && (!requirePositive || items[6].p > 0)))
+        && (items.size() <= 7 || (isValidItem(items[7]) && (!requirePositive || items[7].p > 0)))
+        && (items.size() <= 8 || (isValidItem(items[8]) && (!requirePositive || items[8].p > 0)))
+        && (items.size() <= 9 || (isValidItem(items[9]) && (!requirePositive || items[9].p > 0)))
+        && (items.size() <= 10 || (isValidItem(items[10]) && (!requirePositive || items[10].p > 0)))
+        && (items.size() <= 11 || (isValidItem(items[11]) && (!requirePositive || items[11].p > 0)))
+        && (items.size() <= 12 || (isValidItem(items[12]) && (!requirePositive || items[12].p > 0)))
+        && (items.size() <= 13 || (isValidItem(items[13]) && (!requirePositive || items[13].p > 0)))
+        && (items.size() <= 14 || (isValidItem(items[14]) && (!requirePositive || items[14].p > 0)));
+    }
+
+    function closeTo(a, b) {
+      return a >= b - 0.01 && a <= b + 0.01;
+    }
+
+    function matchesItemSubtotal(it, s) {
+      let n = it.size();
+      return (n == 0 && s == 0)
+        || (n == 1 && closeTo(s, it[0].p * it[0].q))
+        || (n == 2 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q))
+        || (n == 3 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q))
+        || (n == 4 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q))
+        || (n == 5 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q))
+        || (n == 6 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q))
+        || (n == 7 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q))
+        || (n == 8 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q))
+        || (n == 9 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q))
+        || (n == 10 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q + it[9].p * it[9].q))
+        || (n == 11 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q + it[9].p * it[9].q + it[10].p * it[10].q))
+        || (n == 12 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q + it[9].p * it[9].q + it[10].p * it[10].q + it[11].p * it[11].q))
+        || (n == 13 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q + it[9].p * it[9].q + it[10].p * it[10].q + it[11].p * it[11].q + it[12].p * it[12].q))
+        || (n == 14 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q + it[9].p * it[9].q + it[10].p * it[10].q + it[11].p * it[11].q + it[12].p * it[12].q + it[13].p * it[13].q))
+        || (n == 15 && closeTo(s, it[0].p * it[0].q + it[1].p * it[1].q + it[2].p * it[2].q + it[3].p * it[3].q + it[4].p * it[4].q + it[5].p * it[5].q + it[6].p * it[6].q + it[7].p * it[7].q + it[8].p * it[8].q + it[9].p * it[9].q + it[10].p * it[10].q + it[11].p * it[11].q + it[12].p * it[12].q + it[13].p * it[13].q + it[14].p * it[14].q));
+    }
+
+    function isValidOrderTotals(d) {
+      return d.sub is number && d.sub >= 0 && d.sub <= 100000
+        && d.gst is number && d.gst >= 0 && d.gst <= 5001
+        && d.total is number && d.total >= 0 && d.total <= 105001
+        && closeTo(d.total, d.sub + d.gst)
+        && d.gst >= d.sub * 0.05 - 0.51
+        && d.gst <= d.sub * 0.05 + 0.51
+        && matchesItemSubtotal(d.items, d.sub);
+    }
+
+    function isCafeNotClosed() {
+      return !exists(/databases/$(database)/documents/settings/hours)
+        || get(/databases/$(database)/documents/settings/hours).data.get('mode', 'auto') != 'closed';
+    }
+
+    function isValidOrderCreate(id, d) {
+      return id.matches('^o[0-9a-f]{32}$')
+        && isCafeNotClosed()
+        && d.keys().hasAll(['uid', 'name', 'phone', 'waOptIn', 'table', 'note', 'pay', 'paid', 'status', 'ts', 'sub', 'gst', 'total', 'items'])
+        && d.keys().hasOnly(['uid', 'name', 'phone', 'waOptIn', 'table', 'note', 'pay', 'paid', 'status', 'ts', 'sub', 'gst', 'total', 'items'])
+        && d.uid is string && d.uid == request.auth.uid
+        && d.name == 'Guest'
+        && d.phone == ''
+        && d.waOptIn == false
+        && isValidTable(d.table)
+        && d.note is string && d.note.size() <= 200
+        && d.paid == false
+        && d.pay == 'counter'
+        && d.status == 'new'
+        && isServerBoundedTs(d.ts)
+        && d.sub > 0
+        && d.items is list && d.items.size() >= 1
+        && isValidItemsUpTo15(d.items, true)
+        && isValidOrderTotals(d);
+    }
+
+    function isChefKitchenUpdate() {
+      let cur = resource.data;
+      let nxt = request.resource.data;
+      let cs = cur.get('status', '');
+      let affected = nxt.diff(cur).affectedKeys();
+      let forwardOk = (cs == 'new' && nxt.status == 'preparing')
+        || (cs == 'preparing' && nxt.status == 'ready')
+        || (cs == 'ready' && nxt.status == 'served');
+      return affected.hasOnly(['status', 'startedAt', 'readyAt', 'servedAt'])
+        && forwardOk
+        && (!('startedAt' in affected) || (cs == 'new' && nxt.status == 'preparing' && !('startedAt' in cur) && isServerBoundedTs(nxt.startedAt)))
+        && (!('readyAt' in affected) || (cs == 'preparing' && nxt.status == 'ready' && !('readyAt' in cur) && isServerBoundedTs(nxt.readyAt)))
+        && (!('servedAt' in affected) || (cs == 'ready' && nxt.status == 'served' && !('servedAt' in cur) && isServerBoundedTs(nxt.servedAt)));
+    }
+
+    function isChefLegacyUpiVerify() {
+      let cur = resource.data;
+      let nxt = request.resource.data;
+      return cur.get('pay', '') == 'upi'
+        && cur.get('paid', true) == false
+        && cur.get('status', '') != 'cancelled'
+        && nxt.diff(cur).affectedKeys().hasOnly(['paid', 'status'])
+        && nxt.paid == true
+        && (nxt.status == cur.get('status', '') || (cur.get('status', '') == 'pending' && nxt.status == 'new'));
+    }
+
+    function isValidOrderOwnerUpdate(id, d) {
+      let cur = resource.data;
+      let affected = d.diff(cur).affectedKeys();
+      return d.keys().hasAll(['name', 'phone', 'waOptIn', 'table', 'note', 'pay', 'paid', 'status', 'ts', 'sub', 'gst', 'total', 'items'])
+        && d.keys().hasOnly(['uid', 'id', 'name', 'phone', 'waOptIn', 'table', 'note', 'pay', 'paid', 'status', 'ts', 'sub', 'gst', 'total', 'items', 'startedAt', 'readyAt', 'servedAt', 'waSent', 'waError'])
+        && !affected.hasAny(['uid', 'id', 'name', 'phone', 'waOptIn', 'note', 'ts', 'waError'])
+        && (!('id' in d) || (d.id is string && d.id.size() <= 64 && d.id == id))
+        && (!('waSent' in affected) || (cur.get('waSent', false) == false && d.waSent == true))
+        && (!('startedAt' in affected) || (!('startedAt' in cur) && isServerBoundedTs(d.startedAt)))
+        && (!('readyAt' in affected) || (!('readyAt' in cur) && isServerBoundedTs(d.readyAt)))
+        && (!('servedAt' in affected) || (!('servedAt' in cur) && isServerBoundedTs(d.servedAt)))
+        && d.paid is bool
+        && d.pay in ['counter', 'upi', 'card']
+        && d.status in ['new', 'pending', 'preparing', 'ready', 'served', 'cancelled']
+        && isValidTable(d.table)
+        && d.items is list
+        && (d.items.size() >= 1 || d.status == 'cancelled')
+        && isValidItemsUpTo15(d.items, false)
+        && isValidOrderTotals(d);
+    }
+
+    function isValidMenu(id, d) {
+      return id.size() >= 1 && id.size() <= 64
+        && d.keys().hasAll(['name', 'price', 'cat'])
+        && d.keys().hasOnly(['id', 'name', 'price', 'cat', 'e', 'desc', 'badge', 'img'])
+        && (!('id' in d) || (d.id is string && d.id.size() <= 64 && d.id == id))
+        && d.name is string && d.name.trim().size() >= 1 && d.name.size() <= 80
+        && d.price is number && d.price >= 0 && d.price <= 50000
+        && d.cat in ['Coffee', 'Food', 'Dessert', 'Coolers']
+        && (!('e' in d) || (d.e is string && d.e.size() <= 12))
+        && (!('desc' in d) || (d.desc is string && d.desc.size() <= 300))
+        && (!('badge' in d) || (d.badge is string && d.badge.size() <= 30))
+        && (!('img' in d) || (d.img is string && d.img.size() <= 300 && (d.img == '' || (d.img.matches('^https://.*') || (d.img.matches('^assets/[A-Za-z0-9._/-]+$') && !d.img.matches('.*[.][.].*'))))));
+    }
+
+    function isValidStock(id, d) {
+      return id.size() >= 1 && id.size() <= 64
+        && d.keys().hasAll(['out'])
+        && d.keys().hasOnly(['id', 'out'])
+        && (!('id' in d) || (d.id is string && d.id.size() <= 64 && d.id == id))
+        && d.out is bool;
+    }
+
+    function isValidSettings(id, d) {
+      return id == 'hours'
+        && d.keys().hasAll(['open', 'close', 'mode'])
+        && d.keys().hasOnly(['id', 'open', 'close', 'mode'])
+        && (!('id' in d) || (d.id is string && d.id == 'hours'))
+        && d.open is string && d.open.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.close is string && d.close.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.mode in ['auto', 'open', 'closed'];
+    }
+
+    function isValidRequestCreate(id, d) {
+      return id.matches('^r[0-9a-f]{32}$')
+        && isCafeNotClosed()
+        && d.keys().hasAll(['uid', 'table', 'type', 'total', 'resolved', 'ts'])
+        && d.keys().hasOnly(['uid', 'table', 'type', 'total', 'resolved', 'ts'])
+        && d.uid is string && d.uid == request.auth.uid
+        && isValidTable(d.table)
+        && d.type in ['bill', 'waiter']
+        && ((d.type == 'waiter' && d.total is int && d.total == 0) || (d.type == 'bill' && d.total is number && d.total >= 0 && d.total <= 105001))
+        && d.resolved == false
+        && isServerBoundedTs(d.ts);
+    }
+
+    function isValidRequestUpdate(id, d) {
+      let cur = resource.data;
+      return d.keys().hasAll(['table', 'type', 'total', 'resolved', 'ts'])
+        && d.keys().hasOnly(['id', 'uid', 'table', 'type', 'total', 'resolved', 'ts'])
+        && (!('id' in d) || (d.id is string && d.id.size() <= 64 && d.id == id))
+        && d.diff(cur).affectedKeys().hasOnly(['resolved'])
+        && cur.get('resolved', true) == false
+        && d.resolved == true;
+    }
+
+    match /menu/{id} {
+      allow read: if true;
+      allow create, update: if isOwner() && isValidMenu(id, request.resource.data);
+      allow delete: if isOwner();
+    }
+
+    match /stock/{id} {
+      allow read: if true;
+      allow create, update: if isStaff() && isValidStock(id, request.resource.data);
+      allow delete: if isStaff();
+    }
+
+    match /settings/{id} {
+      allow read: if true;
+      allow create, update: if isOwner() && isValidSettings(id, request.resource.data);
+      allow delete: if isOwner() && id == 'hours';
+    }
+
     match /orders/{id} {
-      allow get: if true;                 // customer tracks own order by its random id
-      allow list: if isStaff();           // only staff can list all orders
-      allow create: if request.resource.data.paid == false
-                    && ((request.resource.data.pay == 'counter' && request.resource.data.status == 'new')
-                     || (request.resource.data.pay == 'upi' && request.resource.data.status == 'pending'))
-                    && request.resource.data.total is number
-                    && request.resource.data.phone is string
-                    && request.resource.data.items.size() <= 30;
-      allow update, delete: if isStaff();
+      allow get: if isStaff() || (isAuthenticated() && resource != null && resource.data.get('uid', '') == request.auth.uid);
+      allow list: if isStaff();
+      allow create: if isAuthenticated() && isValidOrderCreate(id, request.resource.data);
+      allow update: if (isChef() && (isChefKitchenUpdate() || isChefLegacyUpiVerify()))
+                    || (isOwner() && isValidOrderOwnerUpdate(id, request.resource.data));
+      allow delete: if isOwner();
+    }
+
+    match /requests/{id} {
+      allow read, delete: if isOwner();
+      allow create: if isAuthenticated() && isValidRequestCreate(id, request.resource.data);
+      allow update: if isOwner() && isValidRequestUpdate(id, request.resource.data);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
