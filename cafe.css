@@ -151,8 +151,8 @@ button, .btn {
   transition: transform 0.14s var(--ease), background 0.18s var(--ease), border-color 0.18s var(--ease), box-shadow 0.18s var(--ease), opacity 0.18s var(--ease);
   white-space: nowrap;
 }
-button:hover:not(:disabled), .btn:hover { background: var(--acc-hover); }
-button:active:not(:disabled), .btn:active { transform: scale(0.97); }
+:where(button):hover:not(:disabled), :where(.btn):hover { background: var(--acc-hover); }
+:where(button):active:not(:disabled), :where(.btn):active { transform: scale(0.97); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 button.ghost, .btn.ghost {
@@ -828,9 +828,11 @@ body[data-role="chef"]:not([data-theme="light"]) .chip.on,
 }
 .item-desc {
   margin: 0;
+  padding-right: 4px;
   font-size: 13.5px;
   color: var(--mut);
   line-height: 1.45;
+  overflow-wrap: break-word;
   flex: 1;
 }
 .item-foot {
@@ -1228,7 +1230,8 @@ body[data-role="customer"][data-theme="dark"] .cart-dock {
   font-weight: 600;
 }
 .owner-nav-btn:hover { background: var(--surface-2); color: var(--ink); }
-.owner-nav-btn.on {
+.owner-nav-btn.on,
+.owner-nav-btn.on:hover {
   background: var(--acc-soft);
   color: var(--acc);
 }
@@ -1568,12 +1571,12 @@ table.ops-table {
 #modal.open { display: flex; }
 .sheet {
   width: min(100%, 500px);
-  max-height: 92vh;
+  max-height: 94vh;
   overflow-y: auto;
   background: var(--surface);
   color: var(--ink);
   border-radius: 24px 24px 0 0;
-  padding: 22px 22px calc(24px + env(safe-area-inset-bottom, 0px));
+  padding: 18px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   box-shadow: var(--shadow-lg);
   animation: sheetUp 0.28s var(--ease) both;
 }
@@ -1582,21 +1585,21 @@ table.ops-table {
   to { transform: translateY(0); opacity: 1; }
 }
 @media (min-width: 600px) {
-  #modal { align-items: center; padding: 20px; }
-  .sheet { border-radius: 24px; }
+  #modal { align-items: center; padding: 16px; }
+  .sheet { border-radius: 22px; }
 }
 .sheet-handle {
   width: 38px;
   height: 4px;
   border-radius: 99px;
   background: var(--line-strong);
-  margin: -8px auto 14px;
+  margin: -6px auto 12px;
 }
 @media (min-width: 600px) { .sheet-handle { display: none; } }
 
 .sheet-items {
-  margin: 14px 0;
-  padding: 12px 14px;
+  margin: 10px 0;
+  padding: 10px 12px;
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -1606,14 +1609,14 @@ table.ops-table {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 0;
+  padding: 6px 0;
   font-size: 14px;
 }
 .ln.tot {
   margin-top: 6px;
-  padding-top: 10px;
+  padding-top: 9px;
   border-top: 1px dashed var(--line-strong);
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -1633,21 +1636,27 @@ table.ops-table {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 10px;
-  margin: 8px 0 12px;
+  margin: 6px 0 10px;
 }
 .pays button {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  padding: 13px 14px;
+  padding: 11px 13px;
   border-radius: var(--r-md);
   background: var(--surface-2);
   color: var(--ink);
   border: 1.5px solid var(--line);
-  gap: 4px;
+  gap: 3px;
+}
+.pays button:hover:not(.on) {
+  background: var(--bg-elev);
+  border-color: var(--line-strong);
+  color: var(--ink);
 }
 .pays button small { font-weight: 500; font-size: 11.5px; color: var(--mut); white-space: normal; }
-.pays button.on {
+.pays button.on,
+.pays button.on:hover {
   background: var(--acc-soft);
   border-color: var(--acc);
   color: var(--ink);

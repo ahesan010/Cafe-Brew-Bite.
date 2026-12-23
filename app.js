@@ -953,7 +953,7 @@ function ownerMenuSection() {
                .map((i) => {
                  const p = photoFor(i);
                  const thumb = p
-                   ? `<img class="mgr-thumb" src="${esc(p)}" alt="" loading="lazy">`
+                   ? `<img class="mgr-thumb" src="${esc(p)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=&quot;mgr-thumb-fb&quot;>${esc(i.e || "🍽️")}</div>'">`
                    : `<div class="mgr-thumb-fb">${esc(i.e || "🍽️")}</div>`;
                  return `<div class="mgr-row">
                    ${thumb}
