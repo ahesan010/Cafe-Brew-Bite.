@@ -134,6 +134,7 @@ const S = {
   search: "",
   pay: "counter",
   mine: ls.get("cafe_mine"),
+  mineIds: [],
   hours: null,
   ownerTab: "overview",
   orderFilter: "all",
@@ -142,6 +143,22 @@ const S = {
   stockSearch: "",
   soundMuted: ls.get("cafe_muted") === "1",
 };
+const readMineIds = () => {
+  try {
+    const arr = JSON.parse(ls.get("cafe_my_orders") || "[]");
+    if (Array.isArray(arr) && arr.length) return arr.filter(Boolean);
+  } catch (e) {}
+  return S.mine ? [S.mine] : [];
+};
+const writeMineIds = (ids) => {
+  const uniq = [...new Set((ids || []).filter(Boolean))].slice(-20);
+  S.mineIds = uniq;
+  ls.set("cafe_my_orders", JSON.stringify(uniq));
+  S.mine = uniq[uniq.length - 1] || null;
+  ls.set("cafe_mine", S.mine || "");
+};
+S.mineIds = readMineIds();
+
 let B,
   seen = null;
 const menuList = () => (S.menu.length ? S.menu : ST);
@@ -156,6 +173,55 @@ const qrTable = () => {
   const tb = +new URLSearchParams(location.search).get("table");
   return tb >= 1 && tb <= 20 ? String(tb) : "1";
 };
+
+/* Running Table Bill Aggregation (merges all unpaid non-cancelled orders for a table) */
+function groupTableBill(orders, table) {
+  const list = (orders || [])
+    .filter((o) => String(o.table || "1") === String(table) && !o.paid && o.status !== "cancelled")
+    .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  const merged = new Map();
+  let sub = 0;
+  const notes = [];
+  list.forEach((o) => {
+    if (o.note && String(o.note).trim()) notes.push({ id: o.id, text: String(o.note).trim() });
+    (o.items || []).forEach((it) => {
+      const p = Number(it.p || 0);
+      const q = Number(it.q || 0);
+      if (!(q > 0)) return;
+      const key = `${it.n}|${p}`;
+      const prev = merged.get(key);
+      if (prev) prev.q += q;
+      else merged.set(key, { n: it.n, p, q });
+      sub += p * q;
+    });
+  });
+  const gst = Math.round(sub * 0.05);
+  return {
+    table: String(table),
+    orders: list,
+    rounds: list.length,
+    items: Array.from(merged.values()),
+    sub,
+    gst,
+    total: sub + gst,
+    notes,
+    activeKitchen: list.filter((o) => o.status !== "served").length,
+    hasPendingUpi: list.some((o) => o.status === "pending"),
+    firstTs: list[0] ? list[0].ts : Date.now(),
+    lastTs: list[list.length - 1] ? list[list.length - 1].ts : Date.now(),
+  };
+}
+
+function openTableTabs() {
+  const tables = new Set();
+  S.orders.forEach((o) => {
+    if (!o.paid && o.status !== "cancelled") tables.add(String(o.table || "1"));
+  });
+  return Array.from(tables)
+    .sort((a, b) => Number(a) - Number(b))
+    .map((t) => groupTableBill(S.orders, t))
+    .filter((tab) => tab.rounds > 0);
+}
 
 /* Theme Management (persists user preference; Chef defaults to dark KDS) */
 function applyTheme(t) {
@@ -366,7 +432,7 @@ const UPI = () =>
   window.UPI && window.UPI.id && !/yourname/i.test(window.UPI.id)
     ? window.UPI
     : null;
-const upiLink = (amt) => {
+const upiLink = (amt, note = "Brew & Bite Café Bill") => {
   const u = UPI();
   return u
     ? "upi://pay?pa=" +
@@ -374,9 +440,9 @@ const upiLink = (amt) => {
         "&pn=" +
         encodeURIComponent(u.name || "Brew & Bite Café") +
         "&am=" +
-        amt +
+        Number(amt || 0) +
         "&cu=INR&tn=" +
-        encodeURIComponent("Brew & Bite Café Order")
+        encodeURIComponent(note)
     : "";
 };
 
@@ -443,37 +509,42 @@ function closedBanner() {
     : `<div class="closed-banner">${IC.clock}<div><b>${esc(s.text)}</b><span>You can browse our menu anytime. Live table ordering resumes during café hours.</span></div></div>`;
 }
 
-function trackCard(o) {
-  const k = STEPS.indexOf(o.status);
-  const isReady = o.status === "ready";
-  const isCancelled = o.status === "cancelled";
-  const statusTag = {
-    pending: `<span class="tag w">Awaiting UPI check</span>`,
-    cancelled: `<span class="tag b">Payment unconfirmed</span>`,
-    new: `<span class="tag i">Sent to kitchen</span>`,
-    preparing: `<span class="tag w">Being prepared</span>`,
-    ready: `<span class="tag g">Ready to serve</span>`,
-    served: `<span class="tag g">Served</span>`,
-  }[o.status] || "";
-  const msg = {
-    pending: "Hang tight! Our counter is verifying your UPI payment before sending to the kitchen.",
-    cancelled: "We couldn't confirm that payment. Please speak with our team at the counter.",
-    new: "We received your order and queued it for our barista & chef.",
-    preparing: "Freshly brewing and plating your items right now.",
-    ready: "Your order is ready — bringing it straight to Table " + esc(o.table) + ".",
-    served: "Enjoy your meal! Thank you for visiting Brew & Bite Café.",
-  }[o.status] || "Tracking live updates automatically.";
-  return `<section class="track-card ${isReady ? "is-ready" : ""} ${isCancelled ? "is-cancelled" : ""}" aria-live="polite">
+function statusChip(st) {
+  return (
+    {
+      pending: `<span class="tag w">Awaiting check</span>`,
+      cancelled: `<span class="tag b">Cancelled</span>`,
+      new: `<span class="tag i">Sent to kitchen</span>`,
+      preparing: `<span class="tag w">Preparing</span>`,
+      ready: `<span class="tag g">Ready!</span>`,
+      served: `<span class="tag g">Served</span>`,
+    }[st] || `<span class="tag">${esc(st)}</span>`
+  );
+}
+
+function runningTabCard(tab) {
+  const latestActive = [...tab.orders].reverse().find((o) => o.status !== "served") || tab.orders[tab.orders.length - 1];
+  const k = STEPS.indexOf(latestActive.status);
+  const isReady = latestActive.status === "ready";
+  const msg =
+    latestActive.status === "ready"
+      ? `Order #${esc(latestActive.id.slice(-4).toUpperCase())} is ready — bringing it to Table ${esc(tab.table)}.`
+      : latestActive.status === "served"
+        ? `Everything ordered so far is served. Order more anytime — it adds to this same bill!`
+        : latestActive.status === "preparing"
+          ? `Freshly brewing and plating your latest order.`
+          : latestActive.status === "pending"
+            ? `Waiting for our counter to confirm.`
+            : `We received your order and queued it for our kitchen.`;
+
+  return `<section class="track-card ${isReady ? "is-ready" : ""}" aria-live="polite">
     <div class="track-head">
       <div class="track-title">
-        <b>Order #${esc(o.id.slice(-4).toUpperCase())}</b>
-        <span class="tag">Table ${esc(o.table)}</span>
-        ${statusTag}
+        <b>Table ${esc(tab.table)} · Open Tab</b>
+        <span class="tag">${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span>
+        ${statusChip(latestActive.status)}
       </div>
-      <div class="row-wrap">
-        <button class="ghost sm" data-act="receipt" data-id="${o.id}">${IC.receipt} Receipt</button>
-        ${["served", "cancelled"].includes(o.status) ? `<button class="subtle sm" data-act="clear">Dismiss</button>` : ""}
-      </div>
+      <button type="button" class="ghost sm" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} Combined Bill</button>
     </div>
     <p class="track-msg">${msg}</p>
     <div class="track-rail">
@@ -482,6 +553,44 @@ function trackCard(o) {
         return `<div class="track-step ${cls}"><div class="track-dot">${i <= k ? IC.check : `<span class="mono" style="font-size:11px;font-weight:700">${i + 1}</span>`}</div><span>${l}</span></div>`;
       }).join("")}
     </div>
+    ${
+      tab.rounds > 1 || tab.orders.some((o) => o.status === "served")
+        ? `<div class="cust-rounds">
+            ${tab.orders
+              .map(
+                (o, idx) => `<div class="cust-round-row">
+                  <span><b class="mono">#${esc(o.id.slice(-4).toUpperCase())}</b> · Round ${idx + 1}: ${(o.items || []).map((x) => `${x.q}× ${esc(x.n)}`).join(", ")}</span>
+                  ${statusChip(o.status)}
+                </div>`,
+              )
+              .join("")}
+          </div>`
+        : ""
+    }
+    <div class="cust-tab-foot">
+      <div>
+        <span style="color:var(--mut)">Running bill (incl. 5% GST): </span>
+        <b class="mono" style="font-size:16px;color:var(--ink)">${inr(tab.total)}</b>
+      </div>
+      <span class="tag">Pay Cash / QR at counter when done</span>
+    </div>
+  </section>`;
+}
+
+function settledCard(o) {
+  const pm = o.pay === "upi" ? "UPI / QR" : o.pay === "card" ? "Card" : "Cash";
+  return `<section class="track-card is-ready" aria-live="polite">
+    <div class="track-head">
+      <div class="track-title">
+        <b>Table ${esc(o.table)} · Bill Settled</b>
+        <span class="tag g">Paid · ${esc(pm)}</span>
+      </div>
+      <div class="row-wrap">
+        <button type="button" class="ghost sm" data-act="receipt" data-id="${o.id}">${IC.receipt} Receipt</button>
+        <button type="button" class="subtle sm" data-act="clear">Dismiss</button>
+      </div>
+    </div>
+    <p class="track-msg" style="margin-bottom:0">Thank you for visiting Brew &amp; Bite Café! Hope to see you again soon.</p>
   </section>`;
 }
 
@@ -527,25 +636,44 @@ function menuGridHtml() {
   return items.map(menuCard).join("");
 }
 
+function customerOpenOrders() {
+  const tb = qrTable();
+  return S.orders.filter(
+    (o) =>
+      !o.paid &&
+      o.status !== "cancelled" &&
+      (S.mineIds.includes(o.id) || String(o.table || "1") === tb),
+  );
+}
+
 function vCust() {
   const open = openState().open;
   const n = Object.values(S.cart).reduce((a, b) => a + b, 0);
   const sub = cartSub();
-  const mine = S.orders.find((o) => o.id === S.mine);
+  const tb = qrTable();
+  const myOpen = customerOpenOrders();
+  const tab = myOpen.length ? groupTableBill(myOpen, tb) : null;
+  const latestMine = S.orders.find((o) => o.id === S.mine);
+  const topCard =
+    tab && tab.rounds > 0
+      ? runningTabCard(tab)
+      : latestMine && latestMine.paid
+        ? settledCard(latestMine)
+        : "";
   const counts = { All: menuList().length };
   menuList().forEach((i) => (counts[i.cat] = (counts[i.cat] || 0) + 1));
 
-  return `${mine ? trackCard(mine) : ""}${closedBanner()}
+  return `${topCard}${closedBanner()}
   <section class="hero-banner" aria-label="Brew & Bite Café">
     <img src="assets/cafe-hero.jpg" alt="Fresh latte art poured at Brew & Bite Café" />
     <div class="hero-scrim"></div>
     <div class="hero-content">
       <div class="hero-meta">
         <span class="hero-status ${open ? "open" : "closed"}">${open ? "Open for orders" : "Currently closed"}</span>
-        <span class="hero-status">Table ${esc(qrTable())}</span>
+        <span class="hero-status">Table ${esc(tb)}</span>
       </div>
       <h1>Crafted fresh, poured warm.</h1>
-      <p>Pick your favourites from the menu below — we’ll prepare everything fresh and bring it right to your table.</p>
+      <p>${tab && tab.rounds ? "Want something else? Add more items anytime — everything goes onto one single bill at the counter." : "Order from your table and pay cash or scan QR at the counter when you're done."}</p>
     </div>
   </section>
 
@@ -568,7 +696,7 @@ function vCust() {
             <span class="cart-count">${n}</span>
             <div>
               <strong>${inr(sub)} <span style="opacity:.7;font-weight:500;font-size:12px">+ GST</span></strong>
-              <small>${n} item${n > 1 ? "s" : ""} · Table ${esc(qrTable())}</small>
+              <small>${n} item${n > 1 ? "s" : ""} · ${tab && tab.rounds ? "Adds to Table " + esc(tb) + " tab" : "Table " + esc(tb)}</small>
             </div>
           </div>
           <span class="cart-dock-cta">View order ${IC.arrowRight}</span>
@@ -608,10 +736,10 @@ function ticketCard(o) {
       <span>${esc(o.name || "Guest")}</span>
       <span class="tag ${o.paid ? "g" : o.pay === "upi" ? "w" : ""}">${
         o.paid
-          ? "Paid " + esc(String(o.pay || "").toUpperCase())
+          ? "Paid " + (o.pay === "counter" ? "CASH" : esc(String(o.pay || "").toUpperCase()))
           : o.pay === "upi"
             ? "Verify UPI"
-            : "Pay at counter"
+            : "Open tab · T" + esc(o.table)
       }</span>
     </div>
     <div class="ticket-actions">
@@ -779,9 +907,10 @@ function hoursCard() {
 
 function paymentDonutSvg(pays) {
   const entries = [
-    { k: "counter", label: "At counter", count: pays.counter || 0, color: "#a94f1e" },
-    { k: "upi", label: "UPI", count: pays.upi || 0, color: "#2e6b46" },
-    { k: "card", label: "Card", count: pays.card || 0, color: "#d49a3a" },
+    { k: "counter", label: "Cash", count: pays.counter || 0, color: "#a94f1e" },
+    { k: "upi", label: "UPI / QR", count: pays.upi || 0, color: "#2e6b46" },
+    { k: "open", label: "Open tab", count: pays.open || 0, color: "#d49a3a" },
+    ...(pays.card ? [{ k: "card", label: "Card", count: pays.card, color: "#4b6b8a" }] : []),
   ];
   const total = entries.reduce((a, e) => a + e.count, 0);
   const r = 42,
@@ -851,6 +980,7 @@ function ownerOrdersTableHtml() {
   const list = [...S.orders]
     .filter((o) => {
       if (S.orderFilter === "open" && ["served", "cancelled", "pending"].includes(o.status)) return false;
+      if (S.orderFilter === "unpaid" && (o.paid || o.status === "cancelled")) return false;
       if (S.orderFilter === "pending" && o.status !== "pending") return false;
       if (S.orderFilter === "served" && o.status !== "served") return false;
       if (S.orderFilter === "cancelled" && o.status !== "cancelled") return false;
@@ -878,19 +1008,26 @@ function ownerOrdersTableHtml() {
         pending: "w",
         cancelled: "b",
       }[x.status] || "";
+      const payLabel = x.paid
+        ? `Paid · ${x.pay === "counter" ? "CASH" : String(x.pay || "").toUpperCase()}`
+        : x.status === "cancelled"
+          ? "Cancelled"
+          : x.pay === "upi"
+            ? "Pending UPI"
+            : "Open tab";
       return `<tr>
         <td class="mono"><b>#${esc(x.id.slice(-4).toUpperCase())}</b></td>
         <td>${esc(x.name || "Guest")}${x.phone ? `<div style="font-size:11.5px;color:var(--mut)">${esc(x.phone)}</div>` : ""}</td>
         <td><span class="tag">T${esc(x.table)}</span></td>
         <td class="tabular"><b>${inr(x.total)}</b></td>
         <td>
-          <span class="tag ${x.paid ? "g" : "w"}">${x.paid ? "Paid" : "Due"} · ${esc(String(x.pay || "").toUpperCase())}</span>
-          ${x.pay === "upi" && !x.paid ? ` <button type="button" class="ok-btn sm" data-act="paid" data-id="${x.id}" style="margin-left:4px">${IC.check} Paid</button>` : ""}
+          <span class="tag ${x.paid ? "g" : x.status === "cancelled" ? "b" : "w"}">${esc(payLabel)}</span>
+          ${!x.paid && x.status !== "cancelled" ? ` <button type="button" class="subtle sm" data-act="settle-qr" data-table="${esc(x.table)}" style="margin-left:4px">QR Pay</button>` : ""}
         </td>
         <td><span class="tag ${stCls}">${esc(x.status)}</span></td>
         <td>
           <div class="row-wrap">
-            <button type="button" class="ghost sm" data-act="receipt" data-id="${x.id}">${IC.receipt} Bill</button>
+            ${!x.paid && x.status !== "cancelled" ? `<button type="button" class="ghost sm" data-act="table-bill" data-table="${esc(x.table)}">${IC.receipt} Table Bill</button>` : `<button type="button" class="ghost sm" data-act="receipt" data-id="${x.id}">${IC.receipt} Bill</button>`}
             ${waBtn(x)}
           </div>
         </td>
@@ -902,8 +1039,8 @@ function ownerOrdersTableHtml() {
 function ownerOrdersSection(showFullControls = true) {
   const filters = [
     ["all", "All"],
+    ["unpaid", "Open tabs"],
     ["open", "In kitchen"],
-    ["pending", "Pending UPI"],
     ["served", "Served"],
     ["cancelled", "Cancelled"],
   ];
@@ -983,18 +1120,108 @@ function ownerMenuSection() {
   </section>`;
 }
 
+function ownerTableTabsSection() {
+  const tabs = openTableTabs();
+  if (!tabs.length) {
+    return `<section class="panel-card">
+      <div class="empty-state" style="padding:48px 20px">
+        ${IC.check}
+        <b>All tables settled!</b>
+        <p>When a guest places an order from any table, their combined running bill appears here ready for Cash or UPI QR payment.</p>
+      </div>
+    </section>`;
+  }
+  const totalDue = tabs.reduce((a, t) => a + t.total, 0);
+  const totalRounds = tabs.reduce((a, t) => a + t.rounds, 0);
+  const unserved = tabs.reduce((a, t) => a + t.activeKitchen, 0);
+
+  return `
+    <section class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">
+      <div class="stat-card">
+        <div class="stat-label"><span>Open tables</span><span class="stat-icon">${IC.coffee}</span></div>
+        <div class="stat-val">${tabs.length}</div>
+        <div class="stat-sub">${totalRounds} combined round${totalRounds > 1 ? "s" : ""}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>Pending collection</span><span class="stat-icon">${IC.wallet}</span></div>
+        <div class="stat-val">${inr(totalDue)}</div>
+        <div class="stat-sub">Incl. 5% GST across tabs</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label"><span>Still in kitchen</span><span class="stat-icon">${IC.flame}</span></div>
+        <div class="stat-val">${unserved}</div>
+        <div class="stat-sub">${unserved ? "Rounds being prepared" : "All rounds served"}</div>
+      </div>
+    </section>
+
+    <div class="tab-grid">
+      ${tabs
+        .map(
+          (tab) => `<article class="tab-card">
+            <div class="tab-card-head">
+              <div>
+                <div class="tab-title">Table ${esc(tab.table)}</div>
+                <div style="font-size:12px;color:var(--mut);margin-top:3px">
+                  ${tab.rounds} order${tab.rounds > 1 ? "s" : ""} · Since ${new Date(tab.firstTs).toLocaleTimeString("en-IN", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })}
+                </div>
+              </div>
+              <span class="tag ${tab.activeKitchen ? "w" : "g"}">${tab.activeKitchen ? tab.activeKitchen + " in kitchen" : "All served"}</span>
+            </div>
+
+            <div class="tab-rounds">
+              ${tab.orders
+                .map(
+                  (o, idx) => `<span class="tag" style="font-size:11px">R${idx + 1} #${esc(o.id.slice(-4).toUpperCase())} · ${esc(o.status)}</span>`,
+                )
+                .join("")}
+            </div>
+
+            <ul class="tab-items">
+              ${tab.items
+                .map(
+                  (it) => `<li>
+                    <span class="tab-item-left"><span class="tab-qty">${it.q}×</span><span>${esc(it.n)}</span></span>
+                    <span class="tabular" style="font-weight:600">${inr(it.p * it.q)}</span>
+                  </li>`,
+                )
+                .join("")}
+            </ul>
+
+            ${tab.notes.length ? `<div class="ticket-note" style="font-size:12px">${IC.note}<span>${tab.notes.map((n) => esc(n.text)).join(" · ")}</span></div>` : ""}
+
+            <div class="tab-totals">
+              <div class="ln"><span style="color:var(--mut)">Subtotal</span><span class="tabular">${inr(tab.sub)}</span></div>
+              <div class="ln"><span style="color:var(--mut)">GST (5%)</span><span class="tabular">${inr(tab.gst)}</span></div>
+              <div class="ln tot"><span>Total Bill</span><span class="tabular">${inr(tab.total)}</span></div>
+            </div>
+
+            <div class="tab-actions">
+              <button type="button" class="ok-btn" data-act="settle-cash" data-table="${esc(tab.table)}">${IC.wallet} Cash Paid</button>
+              <button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>
+              <button type="button" class="ghost sm full" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} Print Combined Bill</button>
+            </div>
+          </article>`,
+        )
+        .join("")}
+    </div>
+  `;
+}
+
 function vOwner() {
   const o = S.orders;
+  const tabs = openTableTabs();
   const rev = o.filter((x) => x.paid).reduce((a, x) => a + (x.total || 0), 0);
-  const all = o.reduce((a, x) => a + (x.total || 0), 0);
+  const due = tabs.reduce((a, t) => a + t.total, 0);
+  const all = rev + due;
   const openCount = o.filter((x) => !["served", "cancelled", "pending"].includes(x.status)).length;
   const pendCount = o.filter((x) => x.status === "pending").length;
   const tally = {};
   const revByItem = {};
-  const pays = { counter: 0, upi: 0, card: 0 };
+  const pays = { counter: 0, upi: 0, open: 0, card: 0 };
   o.forEach((x) => {
     if (x.status === "cancelled") return;
-    pays[x.pay] = (pays[x.pay] || 0) + 1;
+    if (!x.paid) pays.open++;
+    else pays[x.pay] = (pays[x.pay] || 0) + 1;
     (x.items || []).forEach((i) => {
       tally[i.n] = (tally[i.n] || 0) + i.q;
       revByItem[i.n] = (revByItem[i.n] || 0) + i.p * i.q;
@@ -1005,6 +1232,7 @@ function vOwner() {
 
   const navItems = [
     ["overview", "Overview", IC.grid, 0],
+    ["tables", "Table Bills", IC.qr, tabs.length],
     ["orders", "Orders", IC.orders, pendCount],
     ["menu", "Menu Manager", IC.coffee, 0],
     ["hours", "Hours & QR", IC.clock, 0],
@@ -1016,31 +1244,57 @@ function vOwner() {
       <div class="page-head">
         <div>
           <h1>Overview</h1>
-          <p>Live snapshot of sales, active kitchen flow, and payment verification.</p>
+          <p>Live snapshot of open table bills, collected revenue, and kitchen flow.</p>
         </div>
-        <a href="qr.html" class="btn ghost sm">${IC.qr} Table QR Codes</a>
+        <div class="row-wrap">
+          <button type="button" class="sm" data-act="otab" data-v="tables">${IC.qr} Open Table Bills (${tabs.length})</button>
+          <a href="qr.html" class="btn ghost sm">${IC.printer} Table QRs</a>
+        </div>
       </div>
+      ${
+        tabs.length
+          ? `<section class="panel-card" style="padding:16px 18px">
+              <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
+                <div>
+                  <h3 style="font-size:17px">Active Table Tabs</h3>
+                  <p class="panel-sub">Tap a table to auto-generate its combined UPI QR bill or settle in Cash.</p>
+                </div>
+                <button type="button" class="ghost sm" data-act="otab" data-v="tables">Manage all ${IC.arrowRight}</button>
+              </div>
+              <div class="overview-tabs-strip">
+                ${tabs
+                  .map(
+                    (t) => `<button type="button" class="mini-tab-pill" data-act="settle-qr" data-table="${esc(t.table)}">
+                      <div style="text-align:left"><b>Table ${esc(t.table)}</b><small>${t.rounds} order${t.rounds > 1 ? "s" : ""} · ${t.activeKitchen ? t.activeKitchen + " cooking" : "Ready to pay"}</small></div>
+                      <span class="mini-tab-amt">${inr(t.total)}</span>
+                    </button>`,
+                  )
+                  .join("")}
+              </div>
+            </section>`
+          : ""
+      }
       ${pendingUpiBox()}
       <section class="stats-grid" aria-label="Key metrics">
         <div class="stat-card">
           <div class="stat-label"><span>Collected revenue</span><span class="stat-icon">${IC.wallet}</span></div>
           <div class="stat-val">${inr(rev)}</div>
-          <div class="stat-sub">Total booked: ${inr(all)}</div>
+          <div class="stat-sub">Unpaid tabs: ${inr(due)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span>Open table tabs</span><span class="stat-icon">${IC.qr}</span></div>
+          <div class="stat-val">${tabs.length}</div>
+          <div class="stat-sub">${inr(due)} due at counter</div>
         </div>
         <div class="stat-card">
           <div class="stat-label"><span>Total orders</span><span class="stat-icon">${IC.orders}</span></div>
           <div class="stat-val">${o.length}</div>
-          <div class="stat-sub">${o.filter((x) => x.status === "served").length} served</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label"><span>Average order</span><span class="stat-icon">${IC.trending}</span></div>
-          <div class="stat-val">${inr(o.length ? Math.round(all / o.length) : 0)}</div>
-          <div class="stat-sub">Incl. 5% GST</div>
+          <div class="stat-sub">Avg: ${inr(o.length ? Math.round(all / o.length) : 0)}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label"><span>Active in kitchen</span><span class="stat-icon">${IC.flame}</span></div>
           <div class="stat-val">${openCount}</div>
-          <div class="stat-sub">${pendCount ? pendCount + " awaiting UPI" : "No pending checks"}</div>
+          <div class="stat-sub">${pendCount ? pendCount + " legacy pending" : "All kitchen live"}</div>
         </div>
       </section>
       <div class="charts-grid">
@@ -1065,7 +1319,7 @@ function vOwner() {
         </section>
         <section class="panel-card">
           <h3>Payment mix</h3>
-          <p class="panel-sub">Share by checkout method</p>
+          <p class="panel-sub">Settled Cash vs UPI / QR vs open tabs</p>
           ${paymentDonutSvg(pays)}
         </section>
       </div>
@@ -1080,13 +1334,24 @@ function vOwner() {
       </section>
       ${ownerOrdersSection(false)}
     `;
+  } else if (S.ownerTab === "tables") {
+    body = `
+      <div class="page-head">
+        <div>
+          <h1>Table Bills</h1>
+          <p>Every order from a table merges into one running bill. Settle Cash or generate an instant UPI QR at the counter.</p>
+        </div>
+      </div>
+      ${ownerTableTabsSection()}
+    `;
   } else if (S.ownerTab === "orders") {
     body = `
       <div class="page-head">
         <div>
           <h1>Orders</h1>
-          <p>Verify pending UPI transfers, inspect statuses, and print receipts.</p>
+          <p>Track all individual rounds, open combined table bills, and print receipts.</p>
         </div>
+        <button type="button" class="sm" data-act="otab" data-v="tables">${IC.qr} Go to Table Bills (${tabs.length})</button>
       </div>
       ${pendingUpiBox()}
       ${ownerOrdersSection(true)}
@@ -1188,20 +1453,18 @@ function render() {
    ========================================================================== */
 function receipt(o) {
   const pm =
-    { counter: "Pay at counter", upi: "UPI", card: "Card" }[o.pay] || o.pay;
+    o.pay === "upi" ? "UPI / QR" : o.pay === "card" ? "Card" : "Cash";
   const L = (a, b, c = "") =>
     `<div class="ln ${c}"><span>${a}</span><span class="tabular">${b}</span></div>`;
   const paidTag = o.paid
     ? `<span class="receipt-stamp tag g">Paid · ${esc(pm)}</span>`
-    : o.pay === "upi"
-      ? `<span class="receipt-stamp tag w">Awaiting UPI check</span>`
-      : `<span class="receipt-stamp tag">Due at counter</span>`;
+    : `<span class="receipt-stamp tag">Added to Table ${esc(o.table)} tab</span>`;
   $("#modal").innerHTML = `<div class="sheet">
     <div class="sheet-handle"></div>
     <div class="receipt-card" id="receipt">
       <div class="receipt-brand">
         <h2>Brew &amp; Bite Café</h2>
-        <span>Customer Order Receipt</span>
+        <span>Order Receipt</span>
         <div>${paidTag}</div>
       </div>
       ${L("Order #" + esc(o.id.slice(-4).toUpperCase()), new Date(o.ts).toLocaleString("en-IN"))}
@@ -1212,10 +1475,10 @@ function receipt(o) {
       <div style="border-top:1px dashed var(--line-strong);margin-top:8px;padding-top:8px">
         ${L("Subtotal", inr(o.sub))}
         ${L("GST (5%)", inr(o.gst))}
-        ${L("Total", inr(o.total), "tot")}
+        ${L("This Round", inr(o.total), "tot")}
       </div>
       ${o.note ? `<p style="font-size:12.5px;color:var(--mut);margin:10px 0 0"><b>Note:</b> ${esc(o.note)}</p>` : ""}
-      <p style="text-align:center;color:var(--mut);font-size:12.5px;margin:14px 0 0">Freshly made for you · Thank you for visiting!</p>
+      ${!o.paid ? `<p style="text-align:center;color:var(--mut);font-size:12.5px;margin:12px 0 0">Pay Cash or scan QR at the counter when you finish. Extra orders add to this same table bill.</p>` : `<p style="text-align:center;color:var(--mut);font-size:12.5px;margin:12px 0 0">Thank you for visiting!</p>`}
     </div>
     <div class="row noprint" style="margin-top:16px">
       <button type="button" class="ghost" data-act="close">Close</button>
@@ -1225,11 +1488,96 @@ function receipt(o) {
   $("#modal").classList.add("open");
 }
 
+function combinedReceipt(tab) {
+  const L = (a, b, c = "") =>
+    `<div class="ln ${c}"><span>${a}</span><span class="tabular">${b}</span></div>`;
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="receipt-card" id="receipt">
+      <div class="receipt-brand">
+        <h2>Brew &amp; Bite Café</h2>
+        <span>Combined Table Bill · Table ${esc(tab.table)}</span>
+        <div><span class="receipt-stamp tag w">Due at counter · ${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span></div>
+      </div>
+      ${L("Table " + esc(tab.table), new Date().toLocaleString("en-IN"))}
+      <div style="font-size:12.5px;color:var(--mut);margin-bottom:10px">Includes rounds: ${tab.orders.map((o) => "#" + esc(o.id.slice(-4).toUpperCase())).join(", ")}</div>
+      <div style="border-top:1px dashed var(--line-strong);padding-top:8px">
+        ${tab.items.map((x) => L(`${x.q} × ${esc(x.n)}`, inr(x.p * x.q))).join("")}
+      </div>
+      <div style="border-top:1px dashed var(--line-strong);margin-top:8px;padding-top:8px">
+        ${L("Subtotal", inr(tab.sub))}
+        ${L("GST (5%)", inr(tab.gst))}
+        ${L("Combined Total", inr(tab.total), "tot")}
+      </div>
+      <p style="text-align:center;color:var(--mut);font-size:12.5px;margin:12px 0 0">Pay Cash or scan QR at the counter · Thank you!</p>
+    </div>
+    <div class="row noprint" style="margin-top:16px">
+      <button type="button" class="ghost" data-act="close">Close</button>
+      ${route() === "owner" ? `<button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>` : ""}
+      <button type="button" class="ghost" data-act="print">${IC.printer} Print</button>
+    </div>
+  </div>`;
+  $("#modal").classList.add("open");
+}
+
+function settleQrModal(tab) {
+  const u = UPI();
+  const note = `Table ${tab.table} Bill`;
+  const link = upiLink(tab.total, note);
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="row">
+      <div class="row-wrap">
+        <h2 style="font-size:22px">Table ${esc(tab.table)} · Counter Pay</h2>
+        <span class="tag">${tab.rounds} order${tab.rounds > 1 ? "s" : ""}</span>
+      </div>
+      <button type="button" class="icon-btn" data-act="close" aria-label="Close payment QR">${IC.x}</button>
+    </div>
+    <div class="qr-settle-head">
+      <div style="font-size:12.5px;color:var(--mut);text-transform:uppercase;letter-spacing:0.06em;font-weight:700">Combined bill total (incl. 5% GST)</div>
+      <div class="qr-settle-amt">${inr(tab.total)}</div>
+      <div style="font-size:12.5px;color:var(--mut)">${tab.items.map((x) => `${x.q}× ${esc(x.n)}`).join(" · ")}</div>
+    </div>
+    <div class="pay-panel" style="margin-top:12px">
+      ${
+        !u
+          ? `<p style="margin:6px 0">UPI ID is not configured in <code>upi-config.js</code> yet. Collect cash or update your UPI ID.</p>`
+          : `<div style="font-weight:600;margin-bottom:4px">Show this QR to customer to scan &amp; pay</div>
+             <div class="upi-qr-box lg" id="owner-upiqr"></div>
+             <div style="font-size:13px;font-weight:700">${esc(u.name || "Brew & Bite Café")}</div>
+             <div class="row-wrap" style="justify-content:center;margin-top:6px">
+               <span class="tag mono" style="font-size:12px">${esc(u.id)}</span>
+               <button type="button" class="ghost sm" data-act="copy-upi">${IC.copy} Copy UPI ID</button>
+             </div>`
+      }
+    </div>
+    <div class="tab-actions noprint" style="margin-top:14px">
+      <button type="button" class="ok-btn" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="upi">${IC.check} Online Paid (UPI)</button>
+      <button type="button" class="ghost" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="counter">${IC.wallet} Cash Paid</button>
+      <button type="button" class="ghost sm full" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} View / Print Combined Bill</button>
+    </div>
+  </div>`;
+  $("#modal").classList.add("open");
+  if (u && typeof QRCode !== "undefined" && $("#owner-upiqr")) {
+    new QRCode($("#owner-upiqr"), {
+      text: link,
+      width: 210,
+      height: 210,
+      colorDark: "#241710",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+  }
+}
+
 function mcart() {
   const box = $("#mcart");
   if (!box) return;
   const sub = cartSub();
   const gst = Math.round(sub * 0.05);
+  const tb = qrTable();
+  const openTab = groupTableBill(customerOpenOrders(), tb);
+  const newCombined = openTab.sub + sub + Math.round((openTab.sub + sub) * 0.05);
   box.innerHTML =
     Object.entries(S.cart)
       .map(([id, q]) => {
@@ -1246,48 +1594,12 @@ function mcart() {
       })
       .join("") +
     `<div class="ln" style="color:var(--mut);border-top:1px dashed var(--line);margin-top:6px;padding-top:8px"><span>GST (5%)</span><span class="tabular">${inr(gst)}</span></div>
-     <div class="ln tot"><span>Total payable</span><span class="tabular">${inr(sub + gst)}</span></div>`;
+     <div class="ln tot"><span>This order</span><span class="tabular">${inr(sub + gst)}</span></div>` +
+    (openTab.rounds
+      ? `<div style="margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--acc-soft);font-size:12.5px;color:var(--ink)">Adds to open Table ${esc(tb)} bill (<b>${inr(openTab.total)}</b> → combined <b>${inr(newCombined)}</b>)</div>`
+      : "");
   const b = $("#pbtn");
-  if (b) {
-    b.textContent =
-      S.pay === "upi"
-        ? `I've paid ${inr(sub + gst)} · Place order`
-        : `Place order · ${inr(sub + gst)}`;
-  }
-}
-
-function ppanel() {
-  const pp = $("#ppanel");
-  if (!pp) return;
-  const sub = cartSub(),
-    amt = sub + Math.round(sub * 0.05),
-    u = UPI();
-  pp.innerHTML =
-    S.pay === "counter"
-      ? `Pay at the counter when your order is ready. Cash, UPI, and cards are accepted.`
-      : !u
-        ? `UPI is not set up yet. Please select Pay at counter.`
-        : `<div>Scan with any UPI app to pay <b class="tabular">${inr(amt)}</b></div>
-           <div class="upi-qr-box" id="upiqr"></div>
-           <div style="font-size:13px;font-weight:600">${esc(u.name || "Brew & Bite Café")}</div>
-           <div class="row-wrap" style="justify-content:center;margin-top:6px">
-             <span class="tag mono" style="font-size:12px">${esc(u.id)}</span>
-             <button type="button" class="ghost sm" data-act="copy-upi">${IC.copy} Copy ID</button>
-           </div>
-           <div style="margin-top:10px"><a class="btn sm" href="${esc(upiLink(amt))}">Open UPI app</a></div>
-           <small style="display:block;margin-top:8px;color:var(--mut)">After paying, tap “I've paid” below. Our counter confirms it before preparing.</small>`;
-  if (S.pay === "upi" && u && typeof QRCode !== "undefined" && $("#upiqr")) {
-    new QRCode($("#upiqr"), {
-      text: upiLink(amt),
-      width: 150,
-      height: 150,
-      correctLevel: QRCode.CorrectLevel.M,
-    });
-  }
-  $$(".pays button").forEach((b) =>
-    b.classList.toggle("on", b.dataset.v === S.pay),
-  );
-  mcart();
+  if (b) b.textContent = `Place order · ${inr(sub + gst)}`;
 }
 
 function checkout() {
@@ -1300,7 +1612,7 @@ function checkout() {
     <div class="sheet-handle"></div>
     <div class="row">
       <div class="row-wrap">
-        <h2 style="font-size:23px">Your order</h2>
+        <h2 style="font-size:22px">Your order</h2>
         <span class="tag">Table ${esc(tb)}</span>
       </div>
       <button type="button" class="icon-btn" data-act="close" aria-label="Close checkout">${IC.x}</button>
@@ -1311,16 +1623,14 @@ function checkout() {
     <div class="quick-notes">
       ${quickNotes.map((t) => `<button type="button" class="quick-note-chip" data-act="qnote" data-v="${t}">${t}</button>`).join("")}
     </div>
-    <label class="field-lbl" style="margin-top:16px">Payment method</label>
-    <div class="pays">
-      <button type="button" data-act="pay" data-v="counter"><b>Pay at counter</b><small>Cash, UPI or card</small></button>
-      <button type="button" data-act="pay" data-v="upi"><b>Pay via UPI</b><small>Scan QR instantly</small></button>
+    <div class="pay-counter-note">
+      ${IC.wallet}
+      <div><b>Pay at counter when finished</b><div style="font-size:12px;color:var(--mut)">All orders from Table ${esc(tb)} combine into one bill. Pay Cash or scan QR at the counter.</div></div>
     </div>
-    <div class="pay-panel" id="ppanel"></div>
     <button type="button" id="pbtn" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="place"></button>
   </div>`;
   $("#modal").classList.add("open");
-  ppanel();
+  mcart();
 }
 
 async function place() {
@@ -1349,9 +1659,9 @@ async function place() {
     waOptIn: false,
     table: tb,
     note: ($("#cnote") && $("#cnote").value.trim()) || "",
-    pay: S.pay,
+    pay: "counter",
     paid: false,
-    status: S.pay === "upi" ? "pending" : "new",
+    status: "new",
     ts: Date.now(),
     sub,
     gst,
@@ -1365,17 +1675,12 @@ async function place() {
     mcart();
     return toast("Could not place the order. Please try again.");
   }
-  S.mine = id;
-  ls.set("cafe_mine", id);
+  writeMineIds([...readMineIds(), id]);
   S.cart = {};
   startOrders();
   render();
   receipt({ ...order, id });
-  toast(
-    order.status === "pending"
-      ? "Order sent! Waiting for UPI verification."
-      : "Order placed!",
-  );
+  toast(`Order sent to kitchen! Added to Table ${tb} bill.`);
 }
 
 /* ==========================================================================
@@ -1429,15 +1734,12 @@ document.addEventListener("click", async (e) => {
     render();
     if ($("#mcart") && $("#modal").classList.contains("open")) {
       Object.keys(S.cart).length
-        ? ppanel()
+        ? mcart()
         : $("#modal").classList.remove("open");
     }
   } else if (a === "checkout") checkout();
   else if (a === "close") $("#modal").classList.remove("open");
-  else if (a === "pay") {
-    S.pay = t.dataset.v;
-    ppanel();
-  } else if (a === "qnote") {
+  else if (a === "qnote") {
     const ta = $("#cnote");
     if (ta) {
       const val = t.dataset.v;
@@ -1454,12 +1756,41 @@ document.addEventListener("click", async (e) => {
     }
   } else if (a === "place") place();
   else if (a === "clear") {
-    S.mine = null;
-    ls.set("cafe_mine", "");
+    writeMineIds([]);
+    startOrders();
     render();
   } else if (a === "receipt") {
     const o = S.orders.find((x) => x.id === (id || S.mine));
     if (o) receipt(o);
+  } else if (a === "table-bill") {
+    const tb = t.dataset.table || qrTable();
+    const src = route() === "customer" ? customerOpenOrders() : S.orders;
+    const tab = groupTableBill(src, tb);
+    if (tab.rounds) combinedReceipt(tab);
+    else toast("No unpaid items on Table " + tb);
+  } else if (a === "settle-qr") {
+    const tb = t.dataset.table;
+    const tab = groupTableBill(S.orders, tb);
+    if (tab.rounds) settleQrModal(tab);
+    else toast("Table " + tb + " is already settled");
+  } else if (a === "settle-cash" || a === "confirm-table-pay") {
+    const tb = t.dataset.table;
+    const method = a === "settle-cash" ? "counter" : (t.dataset.method || "upi");
+    const tab = groupTableBill(S.orders, tb);
+    if (!tab.rounds) return toast("Table " + tb + " is already settled");
+    t.disabled = true;
+    W(async () => {
+      for (const o of tab.orders) {
+        const patch = { paid: true, pay: method };
+        if (o.status === "pending") patch.status = "new";
+        await B.upd("orders", o.id, patch);
+      }
+    }).then(() => {
+      $("#modal").classList.remove("open");
+      toast(
+        `Table ${tb} settled · ${method === "upi" ? "UPI / QR" : "Cash"} (${inr(tab.total)})`,
+      );
+    });
   } else if (a === "print") window.print();
   else if (a === "adv") {
     const o = S.orders.find((x) => x.id === id);
@@ -1470,15 +1801,8 @@ document.addEventListener("click", async (e) => {
         window.open(waLink(o), "_blank", "noopener");
         toast("WhatsApp opened. Tap Send.");
       }
-      W(() =>
-        B.upd(
-          "orders",
-          id,
-          n === "served" && o.pay === "counter"
-            ? { status: n, paid: true }
-            : { status: n },
-        ),
-      );
+      // Keep paid=false on served so guests pay one combined bill at the counter when done.
+      W(() => B.upd("orders", id, { status: n }));
     }
   } else if (a === "wa") {
     const o = S.orders.find((x) => x.id === id);
@@ -1684,23 +2008,37 @@ function notify(title, body, tag) {
   } else fb();
 }
 
+let unOrds = [];
+let custOrdMap = {};
+let lastStMap = {};
+
 function trackMine(l) {
   if (route() !== "customer") return;
-  const m = l.find((o) => o.id === S.mine);
-  if (!m) {
-    lastSt = null;
+  const mineSet = new Set(S.mineIds || []);
+  const tb = qrTable();
+  const mineOrders = l.filter(
+    (o) => mineSet.has(o.id) || String(o.table || "1") === tb,
+  );
+  if (!mineOrders.length) {
+    lastStMap = {};
     return;
   }
-  if (lastSt && lastSt !== m.status) {
+  mineOrders.forEach((m) => {
+    const prev = lastStMap[m.id];
     const n = "#" + m.id.slice(-4).toUpperCase();
-    if (m.status === "ready")
-      notify("Your order is ready!", "Order " + n + " is on its way to Table " + m.table + ".", m.id);
-    else if (m.status === "new" && lastSt === "pending")
-      notify("Payment confirmed", "Order " + n + " is now with the kitchen.", m.id);
-    else if (m.status === "cancelled")
-      notify("Payment not confirmed", "Please check with the counter.", m.id);
-  }
-  lastSt = m.status;
+    if (prev && prev.status !== m.status) {
+      if (m.status === "ready")
+        notify("Your order is ready!", "Order " + n + " is on its way to Table " + m.table + ".", m.id);
+      else if (m.status === "new" && prev.status === "pending")
+        notify("Order confirmed", "Order " + n + " is now with the kitchen.", m.id);
+      else if (m.status === "cancelled")
+        notify("Order cancelled", "Please check with the counter.", m.id);
+    }
+    if (prev && !prev.paid && m.paid && m.id === S.mine) {
+      notify("Bill settled!", "Table " + m.table + " payment received. Thank you!", "paid-" + m.table);
+    }
+    lastStMap[m.id] = { status: m.status, paid: !!m.paid };
+  });
 }
 
 function startOrders() {
@@ -1708,37 +2046,59 @@ function startOrders() {
     unOrd();
     unOrd = null;
   }
+  unOrds.forEach((fn) => {
+    try {
+      fn();
+    } catch (e) {}
+  });
+  unOrds = [];
+  custOrdMap = {};
   seen = null;
-  lastSt = null;
+  lastStMap = {};
   const staff = !!PINS[route()],
     live = B.mode === "live" && FB;
   if (live && staff && !authed()) {
     S.orders = [];
     return;
   }
-  if (live && !staff && !S.mine) {
-    S.orders = [];
-    render();
+  if (live && !staff) {
+    const ids = readMineIds();
+    S.mineIds = ids;
+    if (!ids.length) {
+      S.orders = [];
+      render();
+      return;
+    }
+    ids.forEach((ordId) => {
+      const un = B.sub(
+        "orders",
+        (arr) => {
+          if (arr && arr[0]) custOrdMap[ordId] = arr[0];
+          else delete custOrdMap[ordId];
+          S.orders = Object.values(custOrdMap);
+          trackMine(S.orders);
+          render();
+        },
+        ordId,
+      );
+      if (typeof un === "function") unOrds.push(un);
+    });
     return;
   }
-  unOrd = B.sub(
-    "orders",
-    (l) => {
-      const want = { chef: "new", owner: "pending" }[route()];
-      if (seen && want && l.some((o) => !seen.has(o.id) && o.status === want)) {
-        notify(
-          want === "pending" ? "UPI payment to confirm" : "New kitchen order!",
-          "Tap to view ticket details.",
-          "new-order",
-        );
-      }
-      seen = new Set(l.map((o) => o.id));
-      S.orders = l;
-      trackMine(l);
-      render();
-    },
-    live && !staff ? S.mine : undefined,
-  );
+  unOrd = B.sub("orders", (l) => {
+    const want = { chef: "new", owner: "new" }[route()];
+    if (seen && want && l.some((o) => !seen.has(o.id) && o.status === want)) {
+      notify(
+        route() === "owner" ? "New table order!" : "New kitchen order!",
+        "Tap to view ticket details.",
+        "new-order",
+      );
+    }
+    seen = new Set(l.map((o) => o.id));
+    S.orders = l;
+    trackMine(l);
+    render();
+  });
 }
 
 if ("serviceWorker" in navigator)

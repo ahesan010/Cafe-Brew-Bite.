@@ -1679,6 +1679,174 @@ table.ops-table {
   margin: 10px auto;
   border: 1px solid var(--line);
 }
+.upi-qr-box.lg {
+  padding: 14px;
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Running Table Tabs & Combined Billing */
+.tab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+.tab-card {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  padding: 18px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: rise 0.28s var(--ease) both;
+}
+.tab-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+.tab-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.tab-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tab-items li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+}
+.tab-item-left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.tab-qty {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--acc);
+  background: var(--acc-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+.tab-rounds {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tab-totals {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 10px 13px;
+}
+.tab-totals .ln { padding: 3px 0; font-size: 13px; }
+.tab-totals .ln.tot { padding-top: 7px; margin-top: 4px; font-size: 17px; }
+.tab-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.tab-actions .full { grid-column: 1 / -1; }
+
+.cust-rounds {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 12px 0 14px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.cust-round-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.cust-tab-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 13.5px;
+}
+.pay-counter-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  margin-top: 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.pay-counter-note svg { color: var(--acc); flex-shrink: 0; }
+.qr-settle-head {
+  text-align: center;
+  padding: 6px 0 2px;
+}
+.qr-settle-amt {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--acc);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  margin: 4px 0 2px;
+}
+.overview-tabs-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 2px 0 4px;
+  scrollbar-width: none;
+}
+.overview-tabs-strip::-webkit-scrollbar { display: none; }
+.mini-tab-pill {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+}
+.mini-tab-pill:hover { border-color: var(--acc); background: var(--acc-soft); }
+.mini-tab-pill b { font-family: var(--font-display); font-size: 16px; }
+.mini-tab-pill small { display: block; font-size: 11.5px; color: var(--mut); font-weight: 500; }
+.mini-tab-amt { font-family: var(--font-mono); font-size: 14px; font-weight: 700; color: var(--acc); }
 
 /* Artisan Thermal Receipt */
 .receipt-card {
