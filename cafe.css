@@ -1983,6 +1983,225 @@ table.ops-table {
 }
 
 /* ==========================================================================
+   POS Power Upgrades — Combos, Badges, Date Filters, Cash Calc & Requests
+   ========================================================================== */
+.item-badge {
+  position: absolute;
+  bottom: 10px;
+  left: 11px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--espresso);
+  color: #fffaf3;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: var(--shadow-xs);
+}
+.item-badge.special { background: var(--acc); color: var(--acc-ink); }
+.item-badge.new { background: var(--ok); color: #fff; }
+.cust-link-btn {
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--acc);
+  border: 1px solid var(--line);
+}
+.cust-link-btn:hover { background: var(--acc-soft); border-color: var(--acc); color: var(--acc); }
+
+.combos-section { margin: 4px 0 22px; }
+.combos-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.combos-head h2 { font-size: 20px; font-weight: 600; }
+.combos-head span { font-size: 12.5px; color: var(--mut); }
+.combos-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+.combo-card {
+  background: linear-gradient(135deg, var(--surface) 0%, var(--acc-soft) 100%);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: var(--shadow-xs);
+}
+.combo-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.combo-save {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.combo-card h3 { font-size: 16.5px; font-weight: 600; color: var(--ink); }
+.combo-card p { margin: 0; font-size: 12.5px; color: var(--mut); flex: 1; }
+.combo-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.combo-price s { font-size: 12.5px; color: var(--mut); margin-left: 5px; font-weight: 500; }
+
+.cust-service-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.review-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  background: var(--ok);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.review-cta:hover { filter: brightness(0.94); }
+
+/* Customization Modal Options */
+.opt-group { margin: 12px 0; }
+.opt-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
+.opt-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.opt-pill:hover { background: var(--bg-elev); border-color: var(--line-strong); color: var(--ink); }
+.opt-pill.on, .opt-pill.on:hover { background: var(--acc-soft); border-color: var(--acc); color: var(--ink); }
+.opt-pill small { color: var(--mut); font-weight: 600; }
+
+/* Owner Date Segmented Filter */
+.seg-filter {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+}
+.seg-filter button {
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: transparent;
+  color: var(--mut);
+  border: 0;
+}
+.seg-filter button:hover { background: var(--surface-2); color: var(--ink); }
+.seg-filter button.on, .seg-filter button.on:hover { background: var(--espresso); color: var(--bg); }
+:root[data-theme="dark"] .seg-filter button.on,
+:root[data-theme="dark"] .seg-filter button.on:hover { background: var(--acc); color: var(--acc-ink); }
+
+/* Owner Waiter / Bill Requests Banner */
+.req-alert {
+  background: linear-gradient(180deg, var(--info-soft), var(--surface) 58%);
+  border: 1.5px solid color-mix(in srgb, var(--info) 45%, transparent);
+  border-radius: var(--r-lg);
+  padding: 15px 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.req-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+/* Cash Change Calculator */
+.denom-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 12px; }
+.denom-row button {
+  padding: 9px 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+.denom-row button:hover { background: var(--acc-soft); border-color: var(--acc); color: var(--ink); }
+.change-readout {
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+  text-align: center;
+  margin-top: 10px;
+}
+.change-readout.short {
+  background: var(--bad-soft);
+  border-color: color-mix(in srgb, var(--bad) 30%, transparent);
+}
+.change-readout span { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--mut); }
+.change-readout b { font-family: var(--font-display); font-size: 30px; color: var(--ok); font-variant-numeric: tabular-nums; }
+.change-readout.short b { color: var(--bad); }
+
+/* Move Table Grid (1–20) */
+.tbl-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+.tbl-pick-btn {
+  flex-direction: column;
+  padding: 10px 6px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  gap: 2px;
+}
+.tbl-pick-btn:hover { background: var(--acc-soft); border-color: var(--acc); color: var(--ink); }
+.tbl-pick-btn.busy { border-color: var(--warn); background: var(--warn-soft); }
+.tbl-pick-btn.cur { opacity: 0.45; cursor: not-allowed; }
+.tbl-pick-btn small { font-family: var(--font-sans); font-size: 10px; color: var(--mut); }
+
+.edit-tab-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  margin-bottom: 7px;
+}
+.tab-actions-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.tab-actions-3 .sm-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+/* ==========================================================================
    Reduced Motion & Print Support
    ========================================================================== */
 @media (prefers-reduced-motion: reduce) {
