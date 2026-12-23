@@ -132,7 +132,8 @@
     <div class="qr-controls">
       <div class="url-field">
         <label class="field-lbl" for="base">Website address</label>
-        <input id="base" value="https://brew-bite-cafe.web.app" placeholder="https://your-domain.web.app">
+        <input id="base" value="https://brew-bite-cafe.web.app" placeholder="https://your-site.vercel.app">
+        <small id="base-hint" style="display:block;margin-top:4px;font-size:11.5px;color:var(--mut)">Auto-uses this live site so scanned QRs open the latest customer menu.</small>
       </div>
       <div>
         <label class="field-lbl" for="n">Tables (1–20)</label>
@@ -149,6 +150,9 @@
   <script>
     const $ = s => document.querySelector(s);
     const cupSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/></svg>';
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      $('#base').value = location.origin;
+    }
     function build() {
       const box = $('#sheet');
       if (typeof QRCode === 'undefined') {
@@ -157,6 +161,12 @@
       }
       const base = $('#base').value.trim().replace(/\/+$/, '');
       const n = Math.max(1, Math.min(20, +$('#n').value || 10));
+      const hint = $('#base-hint');
+      if (hint) {
+        hint.textContent = base.includes('brew-bite-cafe.web.app')
+          ? 'Points to Firebase Hosting (run firebase deploy --only hosting to update it, or use your Vercel URL).'
+          : 'Points to ' + base + '/customer.html?table=…';
+      }
       box.innerHTML = '';
       for (let i = 1; i <= n; i++) {
         const url = base + '/customer.html?table=' + i;
@@ -172,6 +182,8 @@
       }
     }
     $('#go').onclick = build;
+    $('#base').onchange = build;
+    $('#n').onchange = build;
     build();
   </script>
 </body>
