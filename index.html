@@ -1,48 +1,85 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Brew & Bite Café</title>
-  <style>
-    body {
-      font-family: system-ui, sans-serif;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      min-height: 100vh;
-      margin: 0;
-      background: #f6f3ee;
-    }
-    .box {
-      text-align: center;
-      background: #fff;
-      padding: 32px;
-      border-radius: 16px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-      width: 90%;
-      max-width: 340px;
-    }
-    a {
-      display: block;
-      margin: 12px 0;
-      padding: 14px;
-      border-radius: 10px;
-      background: #3e2723;
-      color: #fff;
-      text-decoration: none;
-      font-weight: 600;
-    }
-    a:hover { opacity: 0.9; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Brew &amp; Bite Café digital ordering portal — customer menu, chef kitchen display, owner operations, and printable table QR codes.">
+  <meta name="theme-color" content="#f6efe4">
+  <title>Brew &amp; Bite Café · Order, Kitchen &amp; Operations</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%278%27 fill=%27%23a94f1e%27/%3E%3Cpath d=%27M21 13h1.5a3 3 0 0 1 0 6H21M7 13h14v6a5 5 0 0 1-5 5h-4a5 5 0 0 1-5-5zm3-5v2m4-2v2m4-2v2%27 fill=%27none%27 stroke=%27%23fffaf5%27 stroke-width=%272%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="cafe.css">
 </head>
-<body>
-  <div class="box">
-    <h2>☕ Brew & Bite Café</h2>
-    <a href="/customer.html">Customer Menu</a>
-    <a href="/owner.html">Owner Panel</a>
-    <a href="/chef.html">Chef Kitchen</a>
-    <a href="/qr.html">QR Codes</a>
-  </div>
+
+<body data-role="home">
+  <main class="home-shell">
+    <div class="home-grid">
+      <div class="home-copy">
+        <a class="brand" href="index.html" style="margin-bottom:26px">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v3M10 2v3M14 2v3"/></svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">Brew &amp; Bite Café</span>
+            <span class="brand-sub">Small-batch coffee &amp; comfort kitchen</span>
+          </span>
+        </a>
+
+        <h1>Every table, ticket, and pour in sync.</h1>
+        <p>Choose your workspace below — order from the menu, manage live kitchen tickets, track café revenue, or print table QR cards.</p>
+
+        <div class="portal-cards">
+          <a class="portal-card primary" href="/customer.html">
+            <span class="portal-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v3M10 2v3M14 2v3"/></svg>
+            </span>
+            <span class="portal-title">Customer Menu</span>
+            <span class="portal-desc">Browse dishes, customize notes, pay via counter or UPI, and track live.</span>
+          </a>
+
+          <a class="portal-card" href="/chef.html">
+            <span class="portal-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            </span>
+            <span class="portal-title">Chef Kitchen</span>
+            <span class="portal-desc">Dark low-glare KDS board with live timers and instant 86 stock toggles.</span>
+          </a>
+
+          <a class="portal-card" href="/owner.html">
+            <span class="portal-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            </span>
+            <span class="portal-title">Owner Panel</span>
+            <span class="portal-desc">Live sales, UPI confirmation, payment split charts, menu &amp; hours control.</span>
+          </a>
+
+          <a class="portal-card" href="/qr.html">
+            <span class="portal-ic" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></svg>
+            </span>
+            <span class="portal-title">Table QR Studio</span>
+            <span class="portal-desc">Generate print-ready table tent cards for Tables 1–20 in one click.</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="home-photo">
+        <img src="assets/cafe-hero.jpg" alt="Barista pouring latte art at Brew &amp; Bite Café">
+        <div class="home-photo-cap">
+          <strong>Brew &amp; Bite Café</strong>
+          <span>Fresh pours · Warm plates · Real-time table service</span>
+        </div>
+      </div>
+    </div>
+
+    <footer class="home-foot">
+      <span>Brew &amp; Bite Café · Digital Ordering System</span>
+      <span>Powered by real-time sync · IST café hours</span>
+    </footer>
+  </main>
 </body>
+
 </html>

@@ -1,11 +1,19 @@
-const $ = (s, r = document) => r.querySelector(s),
-  sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* ==========================================================================
+   Brew & Bite Café — Core App Logic & Role-Tailored UIs
+   Customer · Chef KDS · Owner Operations Workspace
+   Preserves Firebase Firestore/Auth, UPI QR, Notifications & Demo Mode
+   ========================================================================== */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
 const inr = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
 const ls = {
   get: (k) => {
     try {
@@ -20,120 +28,167 @@ const ls = {
     } catch (e) {}
   },
 };
+const ss = {
+  get: (k) => {
+    try {
+      return sessionStorage.getItem(k);
+    } catch (e) {
+      return null;
+    }
+  },
+  set: (k, v) => {
+    try {
+      sessionStorage.setItem(k, v);
+    } catch (e) {}
+  },
+};
+
+/* Inline Crisp SVG Icons (no external icon library needed) */
+const IC = {
+  search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+  clock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  receipt: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>`,
+  check: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>`,
+  x: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+  arrowRight: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>`,
+  lock: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  bell: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+  bellOff: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="m2 2 20 20"/></svg>`,
+  sun: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>`,
+  moon: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+  grid: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>`,
+  orders: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>`,
+  coffee: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v3M10 2v3M14 2v3"/></svg>`,
+  flame: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
+  wallet: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>`,
+  trending: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg>`,
+  qr: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3"/></svg>`,
+  printer: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+  note: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+  copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+  ext: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>`,
+};
+
+/* Menu Catalog & Generated Photography Map */
 const CATS = ["All", "Coffee", "Food", "Dessert", "Coolers"];
 const ST = [
-  [
-    "s1",
-    "Cappuccino",
-    160,
-    "Coffee",
-    "☕",
-    "Velvety espresso, steamed milk, cocoa dust",
-  ],
-  [
-    "s2",
-    "Cold Coffee",
-    180,
-    "Coffee",
-    "🧋",
-    "Chilled, creamy and just sweet enough",
-  ],
-  [
-    "s3",
-    "Masala Chai",
-    80,
-    "Coffee",
-    "🍵",
-    "Ginger, cardamom and slow-simmered tea",
-  ],
-  [
-    "s4",
-    "Filter Coffee",
-    90,
-    "Coffee",
-    "☕",
-    "South Indian decoction with frothy milk",
-  ],
-  [
-    "s5",
-    "Veg Club Sandwich",
-    140,
-    "Food",
-    "🥪",
-    "Toasted triple-decker with mint chutney",
-  ],
-  [
-    "s6",
-    "Paneer Tikka Wrap",
-    190,
-    "Food",
-    "🌯",
-    "Smoky paneer, onions and tangy sauce",
-  ],
-  [
-    "s7",
-    "Pasta Alfredo",
-    260,
-    "Food",
-    "🍝",
-    "Creamy white sauce with herbs and garlic",
-  ],
-  [
-    "s8",
-    "Margherita Pizza",
-    280,
-    "Food",
-    "🍕",
-    "Stone-baked, fresh basil and mozzarella",
-  ],
+  ["s1", "Cappuccino", 160, "Coffee", "☕", "Velvety espresso, steamed milk, cocoa dust"],
+  ["s2", "Cold Coffee", 180, "Coffee", "🧋", "Chilled, creamy and just sweet enough"],
+  ["s3", "Masala Chai", 80, "Coffee", "🍵", "Ginger, cardamom and slow-simmered tea"],
+  ["s4", "Filter Coffee", 90, "Coffee", "☕", "South Indian decoction with frothy milk"],
+  ["s5", "Veg Club Sandwich", 140, "Food", "🥪", "Toasted triple-decker with mint chutney"],
+  ["s6", "Paneer Tikka Wrap", 190, "Food", "🌯", "Smoky paneer, onions and tangy sauce"],
+  ["s7", "Pasta Alfredo", 260, "Food", "🍝", "Creamy white sauce with herbs and garlic"],
+  ["s8", "Margherita Pizza", 280, "Food", "🍕", "Stone-baked, fresh basil and mozzarella"],
   ["s9", "Peri Peri Fries", 120, "Food", "🍟", "Crisp, spicy and addictive"],
-  [
-    "s10",
-    "Choco Brownie",
-    150,
-    "Dessert",
-    "🍫",
-    "Warm, fudgy, with a scoop of vanilla",
-  ],
-  [
-    "s11",
-    "Blueberry Cheesecake",
-    210,
-    "Dessert",
-    "🍰",
-    "Baked slow, finished with berry compote",
-  ],
+  ["s10", "Choco Brownie", 150, "Dessert", "🍫", "Warm, fudgy, with a scoop of vanilla"],
+  ["s11", "Blueberry Cheesecake", 210, "Dessert", "🍰", "Baked slow, finished with berry compote"],
   ["s12", "Mint Mojito", 140, "Coolers", "🍹", "Lime, mint and sparkling soda"],
-  [
-    "s13",
-    "Lemon Iced Tea",
-    120,
-    "Coolers",
-    "🧊",
-    "Black tea, lemon and a hint of honey",
-  ],
+  ["s13", "Lemon Iced Tea", 120, "Coolers", "🧊", "Black tea, lemon and a hint of honey"],
 ].map(([id, name, price, cat, e, desc]) => ({ id, name, price, cat, e, desc }));
+
+const ITEM_PHOTO = {
+  s1: "assets/item-cappuccino.jpg",
+  s2: "assets/item-cold-coffee.jpg",
+  s3: "assets/item-masala-chai.jpg",
+  s4: "assets/item-filter-coffee.jpg",
+  s5: "assets/item-sandwich.jpg",
+  s6: "assets/item-paneer-wrap.jpg",
+  s7: "assets/item-pasta.jpg",
+  s8: "assets/item-pizza.jpg",
+  s9: "assets/item-fries.jpg",
+  s10: "assets/item-brownie.jpg",
+  s11: "assets/item-cheesecake.svg",
+  s12: "assets/item-mojito.svg",
+  s13: "assets/item-iced-tea.svg",
+};
+const NAME_PHOTO = {
+  cappuccino: "assets/item-cappuccino.jpg",
+  "cold coffee": "assets/item-cold-coffee.jpg",
+  "masala chai": "assets/item-masala-chai.jpg",
+  "filter coffee": "assets/item-filter-coffee.jpg",
+  "veg club sandwich": "assets/item-sandwich.jpg",
+  "paneer tikka wrap": "assets/item-paneer-wrap.jpg",
+  "pasta alfredo": "assets/item-pasta.jpg",
+  "margherita pizza": "assets/item-pizza.jpg",
+  "peri peri fries": "assets/item-fries.jpg",
+  "choco brownie": "assets/item-brownie.jpg",
+  "blueberry cheesecake": "assets/item-cheesecake.svg",
+  "mint mojito": "assets/item-mojito.svg",
+  "lemon iced tea": "assets/item-iced-tea.svg",
+};
+const photoFor = (item) =>
+  item.img ||
+  ITEM_PHOTO[item.id] ||
+  NAME_PHOTO[String(item.name || "").trim().toLowerCase()] ||
+  null;
+
+/* Application State */
 const S = {
   menu: [],
   orders: [],
   stock: {},
   cart: {},
   cat: "All",
+  search: "",
   pay: "counter",
   mine: ls.get("cafe_mine"),
+  hours: null,
+  ownerTab: "overview",
+  orderFilter: "all",
+  orderSearch: "",
+  menuCat: "All",
+  stockSearch: "",
+  soundMuted: ls.get("cafe_muted") === "1",
 };
 let B,
   seen = null;
-const menuList = () => (S.menu.length ? S.menu : ST),
-  isOut = (i) => !!(S.stock[i.id] && S.stock[i.id].out);
+const menuList = () => (S.menu.length ? S.menu : ST);
+const isOut = (i) => !!(S.stock[i.id] && S.stock[i.id].out);
 const cartSub = () =>
   Object.entries(S.cart).reduce((a, [id, q]) => {
     const i = menuList().find((x) => x.id === id);
     return a + (i ? i.price * q : 0);
   }, 0);
 const route = () => window.PAGE || "customer";
+const qrTable = () => {
+  const tb = +new URLSearchParams(location.search).get("table");
+  return tb >= 1 && tb <= 20 ? String(tb) : "1";
+};
+
+/* Theme Management (persists user preference; Chef defaults to dark KDS) */
+function applyTheme(t) {
+  if (t) {
+    document.documentElement.setAttribute("data-theme", t);
+    document.body.setAttribute("data-theme", t);
+  } else {
+    document.documentElement.removeAttribute("data-theme");
+    document.body.removeAttribute("data-theme");
+  }
+  const btn = $("#themebtn");
+  if (btn) {
+    const isDark =
+      t === "dark" || (!t && route() === "chef");
+    btn.innerHTML = isDark ? IC.sun : IC.moon;
+    btn.title = isDark ? "Switch to light theme" : "Switch to dark theme";
+    btn.setAttribute("aria-label", btn.title);
+  }
+}
+function toggleTheme() {
+  const cur =
+    document.body.getAttribute("data-theme") ||
+    document.documentElement.getAttribute("data-theme") ||
+    (route() === "chef" ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  ls.set("cafe_theme_" + route(), next);
+  applyTheme(next);
+}
+
+/* Toast & Audio Alerts */
 function toast(m) {
   const t = $("#toast");
+  if (!t) return;
   t.textContent = m;
   t.classList.add("s");
   clearTimeout(toast.t);
@@ -141,6 +196,7 @@ function toast(m) {
 }
 let AC;
 function ping() {
+  if (S.soundMuted) return;
   try {
     const c =
       AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
@@ -149,14 +205,40 @@ function ping() {
       g = c.createGain();
     o.connect(g);
     g.connect(c.destination);
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.15, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.5);
+    o.type = "triangle";
+    o.frequency.setValueAtTime(784, c.currentTime);
+    o.frequency.exponentialRampToValueAtTime(1046, c.currentTime + 0.14);
+    g.gain.setValueAtTime(0.14, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.48);
     o.start();
-    o.stop(c.currentTime + 0.5);
+    o.stop(c.currentTime + 0.48);
   } catch (e) {}
 }
-/* data layer: live shared db when available, else localStorage (syncs across tabs) */
+
+function syncNotifBtn() {
+  const b = $("#notifbtn");
+  if (!b) return;
+  const granted =
+    window.Notification && Notification.permission === "granted";
+  const active = granted && !S.soundMuted;
+  const justSound = !granted && !S.soundMuted;
+  b.classList.toggle("is-on", active);
+  b.classList.toggle("is-muted", S.soundMuted);
+  b.innerHTML = `${S.soundMuted ? IC.bellOff : IC.bell} <span class="hide-sm">${
+    S.soundMuted ? "Muted" : active ? "Alerts on" : justSound ? "Alerts" : "Alerts"
+  }</span>`;
+}
+
+function updateHeaderDecor() {
+  const tb = $("#tablepill");
+  if (tb && route() === "customer") {
+    tb.textContent = "Table " + qrTable();
+    tb.hidden = false;
+  }
+  syncNotifBtn();
+}
+
+/* Data layer: live Firestore / shared db, else localStorage sync across tabs */
 function local() {
   const subs = {},
     rd = (c) => {
@@ -223,8 +305,8 @@ const W = async (fn) => {
     console.warn(e);
   }
 };
-/* views */
-/* café hours: ordering opens and closes by itself (India time). Owner can override. */
+
+/* Café Hours (IST) */
 const TZ = "Asia/Kolkata";
 const within = (n, o, c) => (o <= c ? n >= o && n < c : n >= o || n < c);
 const nowMin = () => {
@@ -270,60 +352,35 @@ function openState() {
       : "We are closed right now. We open at " + fmtT(h.open) + ".",
   };
 }
-const closedBanner = () => {
-  const s = openState();
-  return s.open
-    ? ""
-    : `<div class="track" style="border-color:var(--bad)"><b>🔒 ${esc(s.text)}</b><div style="color:var(--mut);font-size:14px">You can browse the menu. Ordering is available during café hours.</div></div>`;
+const istClockText = () =>
+  new Intl.DateTimeFormat("en-IN", {
+    timeZone: TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(new Date());
+
+/* UPI Helpers (reads window.UPI from upi-config.js) */
+const UPI = () =>
+  window.UPI && window.UPI.id && !/yourname/i.test(window.UPI.id)
+    ? window.UPI
+    : null;
+const upiLink = (amt) => {
+  const u = UPI();
+  return u
+    ? "upi://pay?pa=" +
+        encodeURIComponent(u.id) +
+        "&pn=" +
+        encodeURIComponent(u.name || "Brew & Bite Café") +
+        "&am=" +
+        amt +
+        "&cu=INR&tn=" +
+        encodeURIComponent("Brew & Bite Café Order")
+    : "";
 };
-function hoursBox() {
-  const h = S.hours || { open: "09:00", close: "22:00", mode: "auto" },
-    s = openState(),
-    L = "font-size:13px;color:var(--mut)";
-  return `<div class="box" style="margin-bottom:16px"><div class="row"><h3>🕘 Café hours</h3><span class="tag ${s.open ? "g" : ""}">${s.open ? "Open now" : "Closed now"}</span></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:flex-end"><div><label style="${L}">Opens</label><input id="hopen" type="time" value="${esc(h.open)}" style="width:auto"></div><div><label style="${L}">Closes</label><input id="hclose" type="time" value="${esc(h.close)}" style="width:auto"></div><div><label style="${L}">Mode</label><select id="hmode" style="width:auto"><option value="auto" ${h.mode === "auto" ? "selected" : ""}>Automatic (by timing)</option><option value="open" ${h.mode === "open" ? "selected" : ""}>Open now (ignore timing)</option><option value="closed" ${h.mode === "closed" ? "selected" : ""}>Closed now</option></select></div><button data-act="hours">Save</button></div><p style="font-size:13px;color:var(--mut);margin:8px 0 0">In Automatic mode, ordering opens and closes by itself at these times (India time). Orders already placed continue as usual.</p></div>`;
-}
-function card(i) {
-  const q = S.cart[i.id] || 0,
-    out = isOut(i),
-    cl = !openState().open;
-  return `<div class="card"><div class="e">${esc(i.e)}</div><h3>${esc(i.name)}</h3><p>${esc(i.desc)}</p><div class="row"><span class="price">${inr(i.price)}</span>${cl ? '<span class="sold">Closed</span>' : out ? '<span class="sold">Sold out</span>' : q ? `<div class="qty"><button data-act="dec" data-id="${i.id}">−</button><b>${q}</b><button data-act="inc" data-id="${i.id}">+</button></div>` : `<button data-act="inc" data-id="${i.id}">Add</button>`}</div></div>`;
-}
-const STEPS = ["new", "preparing", "ready", "served"],
-  LBL = ["Received", "Cooking", "Ready!", "Served"];
-function track(o) {
-  const k = STEPS.indexOf(o.status);
-  return `<div class="track"><div class="row"><b>Order #${esc(o.id.slice(-4))} · Table ${esc(o.table)}</b><span style="display:flex;gap:6px"><button class="ghost" data-act="receipt">🧾 Receipt</button>${["served", "cancelled"].includes(o.status) ? '<button class="ghost" data-act="clear">Dismiss</button>' : ""}</span></div><div style="color:var(--mut);font-size:14px">${{ pending: "Waiting for the cafe to confirm your UPI payment…", cancelled: "We could not confirm your payment. Please check with the counter.", ready: "Your order is ready — it’s on its way!", served: "Enjoy your meal 💛" }[o.status] || "We’re on it. This updates live."}</div><div class="steps">${LBL.map((l, i) => `<div class="${i <= k ? "d" : ""}">${l}</div>`).join("")}</div></div>`;
-}
-function vCust() {
-  const items = menuList().filter((i) => S.cat === "All" || i.cat === S.cat),
-    n = Object.values(S.cart).reduce((a, b) => a + b, 0),
-    mine = S.orders.find((o) => o.id === S.mine);
-  return `${mine ? track(mine) + notifBtn() : ""}${closedBanner()}<section class="hero"><h1>What are you craving today?</h1><p>Browse the menu, add to your order and we’ll bring it to your table.</p></section><div class="chips">${CATS.map((c) => `<button class="chip ${c === S.cat ? "on" : ""}" data-act="cat" data-v="${c}">${c}</button>`).join("")}</div><div class="grid">${items.map(card).join("")}</div>${n && openState().open ? `<button class="cartbar" data-act="checkout"><span>${n} item${n > 1 ? "s" : ""}</span><b>View order · ${inr(cartSub())}</b></button>` : ""}`;
-}
-function oc(o) {
-  const m = Math.floor((Date.now() - o.ts) / 60000),
-    nx = {
-      new: "Start cooking",
-      preparing: "Mark ready",
-      ready: "Mark served",
-    }[o.status];
-  return `<div class="oc ${m > 10 && o.status !== "ready" ? "late" : ""}"><div class="row"><b>#${esc(o.id.slice(-4))} · Table ${esc(o.table)}</b><span class="tag">${m < 1 ? "just now" : m + " min"}</span></div><div style="font-size:13px;color:var(--mut)">${esc(o.name)} · <span class="tag ${o.paid ? "g" : ""}">${o.paid ? "Paid " + esc(o.pay.toUpperCase()) : o.pay === "upi" ? "⚠ UPI payment to verify" : "Pay at counter"}</span></div><ul>${(o.items || []).map((x) => `<li><b>${x.q}×</b> ${esc(x.n)}</li>`).join("")}</ul>${o.note ? `<div style="font-size:13px">📝 ${esc(o.note)}</div>` : ""}${o.pay === "upi" && !o.paid ? `<button style="width:100%;margin-top:8px;background:var(--ok)" data-act="paid" data-id="${o.id}">✓ Payment received</button>` : ""}<button style="width:100%;margin-top:8px" data-act="adv" data-id="${o.id}">${nx}</button></div>`;
-}
-function vChef() {
-  const col = (st, t) => {
-    const l = S.orders
-      .filter((o) => o.status === st)
-      .sort((a, b) => a.ts - b.ts);
-    return `<div class="col"><h3>${t} <span class="badge">${l.length}</span></h3>${l.map(oc).join("") || '<p class="empty">Nothing here</p>'}</div>`;
-  };
-  return `<h2 style="margin-bottom:12px">Kitchen board</h2>${notifBtn()}<div class="kan">${col("new", "New")}${col("preparing", "Cooking")}${col("ready", "Ready to serve")}</div><h3 style="margin-bottom:6px">Item availability</h3><p style="color:var(--mut);font-size:14px;margin:0 0 8px">Tap an item to mark it sold out. Customers see it instantly.</p><div class="chips" style="flex-wrap:wrap">${menuList()
-    .map(
-      (i) =>
-        `<button class="chip ${isOut(i) ? "out" : ""}" data-act="stock" data-id="${i.id}">${esc(i.e)} ${esc(i.name)}</button>`,
-    )
-    .join("")}</div>`;
-}
-/* free WhatsApp: opens a chat with the customer and a ready-made thanks + receipt message */
+
+/* WhatsApp Helper (preserved for historical/opted-in orders) */
 const waLink = (o) => {
   const L = (o.items || [])
     .map((x) => x.q + "× " + x.n + " – " + inr(x.p * x.q))
@@ -331,7 +388,7 @@ const waLink = (o) => {
   const t =
     "Hi " +
     o.name +
-    "! ☕ Thank you for visiting Brew & Bite Café.\n\n🧾 Receipt – Order #" +
+    "! Thank you for visiting Brew & Bite Café.\n\nReceipt – Order #" +
     o.id.slice(-4) +
     " (Table " +
     o.table +
@@ -345,7 +402,7 @@ const waLink = (o) => {
     inr(o.total) +
     "\nPayment: " +
     (o.pay === "upi" ? "Paid via UPI" : "Paid at counter") +
-    "\n\nWe hope to see you again soon! 💛";
+    "\n\nWe hope to see you again soon!";
   return (
     "https://wa.me/91" +
     String(o.phone || "")
@@ -357,81 +414,737 @@ const waLink = (o) => {
 };
 const waBtn = (x) =>
   x.waOptIn && x.status === "served"
-    ? `<button data-act="wa" data-id="${x.id}" style="padding:3px 8px;font-size:12px;margin-left:6px">${x.waSent ? "💬 Resend" : "💬 WhatsApp"}</button>`
+    ? `<button class="wa sm" data-act="wa" data-id="${x.id}">${x.waSent ? "Resend WA" : "WhatsApp"}</button>`
     : "";
-function pendingBox() {
+
+/* ==========================================================================
+   CUSTOMER VIEW
+   ========================================================================== */
+const STEPS = ["new", "preparing", "ready", "served"],
+  LBL = ["Received", "Preparing", "Ready", "Served"];
+
+function filteredMenu() {
+  const q = S.search.trim().toLowerCase();
+  return menuList().filter((i) => {
+    const okCat = S.cat === "All" || i.cat === S.cat;
+    const okQ =
+      !q ||
+      String(i.name || "").toLowerCase().includes(q) ||
+      String(i.desc || "").toLowerCase().includes(q) ||
+      String(i.cat || "").toLowerCase().includes(q);
+    return okCat && okQ;
+  });
+}
+
+function closedBanner() {
+  const s = openState();
+  return s.open
+    ? ""
+    : `<div class="closed-banner">${IC.clock}<div><b>${esc(s.text)}</b><span>You can browse our menu anytime. Live table ordering resumes during café hours.</span></div></div>`;
+}
+
+function trackCard(o) {
+  const k = STEPS.indexOf(o.status);
+  const isReady = o.status === "ready";
+  const isCancelled = o.status === "cancelled";
+  const statusTag = {
+    pending: `<span class="tag w">Awaiting UPI check</span>`,
+    cancelled: `<span class="tag b">Payment unconfirmed</span>`,
+    new: `<span class="tag i">Sent to kitchen</span>`,
+    preparing: `<span class="tag w">Being prepared</span>`,
+    ready: `<span class="tag g">Ready to serve</span>`,
+    served: `<span class="tag g">Served</span>`,
+  }[o.status] || "";
+  const msg = {
+    pending: "Hang tight! Our counter is verifying your UPI payment before sending to the kitchen.",
+    cancelled: "We couldn't confirm that payment. Please speak with our team at the counter.",
+    new: "We received your order and queued it for our barista & chef.",
+    preparing: "Freshly brewing and plating your items right now.",
+    ready: "Your order is ready — bringing it straight to Table " + esc(o.table) + ".",
+    served: "Enjoy your meal! Thank you for visiting Brew & Bite Café.",
+  }[o.status] || "Tracking live updates automatically.";
+  return `<section class="track-card ${isReady ? "is-ready" : ""} ${isCancelled ? "is-cancelled" : ""}" aria-live="polite">
+    <div class="track-head">
+      <div class="track-title">
+        <b>Order #${esc(o.id.slice(-4).toUpperCase())}</b>
+        <span class="tag">Table ${esc(o.table)}</span>
+        ${statusTag}
+      </div>
+      <div class="row-wrap">
+        <button class="ghost sm" data-act="receipt" data-id="${o.id}">${IC.receipt} Receipt</button>
+        ${["served", "cancelled"].includes(o.status) ? `<button class="subtle sm" data-act="clear">Dismiss</button>` : ""}
+      </div>
+    </div>
+    <p class="track-msg">${msg}</p>
+    <div class="track-rail">
+      ${LBL.map((l, i) => {
+        const cls = i < k ? "done" : i === k ? "current" : "";
+        return `<div class="track-step ${cls}"><div class="track-dot">${i <= k ? IC.check : `<span class="mono" style="font-size:11px;font-weight:700">${i + 1}</span>`}</div><span>${l}</span></div>`;
+      }).join("")}
+    </div>
+  </section>`;
+}
+
+function menuCard(i) {
+  const q = S.cart[i.id] || 0;
+  const out = isOut(i);
+  const cl = !openState().open;
+  const img = photoFor(i);
+  const media = img
+    ? `<img src="${esc(img)}" alt="${esc(i.name)}" loading="lazy" onerror="this.outerHTML='<div class=&quot;item-fallback&quot;>${esc(i.e || "☕")}</div>'">`
+    : `<div class="item-fallback">${esc(i.e || "☕")}</div>`;
+  const cta = cl
+    ? `<span class="sold-label">Closed</span>`
+    : out
+      ? `<span class="sold-label">Sold out</span>`
+      : q
+        ? `<div class="qty"><button type="button" aria-label="Decrease quantity" data-act="dec" data-id="${i.id}">−</button><b>${q}</b><button type="button" aria-label="Increase quantity" data-act="inc" data-id="${i.id}">+</button></div>`
+        : `<button type="button" class="sm" data-act="inc" data-id="${i.id}">Add +</button>`;
+  return `<article class="item-card ${out ? "is-out" : ""}">
+    <div class="item-media">
+      ${media}
+      <span class="item-cat-tag">${esc(i.cat)}</span>
+      ${out ? `<span class="item-out-badge">Sold out</span>` : ""}
+    </div>
+    <div class="item-body">
+      <div class="item-head">
+        <h3><span class="veg-mark" title="Vegetarian"></span>${esc(i.name)}</h3>
+      </div>
+      <p class="item-desc">${esc(i.desc || "House special crafted fresh to order.")}</p>
+      <div class="item-foot">
+        <span class="price">${inr(i.price)}</span>
+        ${cta}
+      </div>
+    </div>
+  </article>`;
+}
+
+function menuGridHtml() {
+  const items = filteredMenu();
+  if (!items.length) {
+    return `<div class="empty-state">${IC.search}<b>No matching dishes</b><p>Try a different search term or switch back to All items.</p><button class="ghost sm" data-act="reset-search" style="margin-top:6px">Show all items</button></div>`;
+  }
+  return items.map(menuCard).join("");
+}
+
+function vCust() {
+  const open = openState().open;
+  const n = Object.values(S.cart).reduce((a, b) => a + b, 0);
+  const sub = cartSub();
+  const mine = S.orders.find((o) => o.id === S.mine);
+  const counts = { All: menuList().length };
+  menuList().forEach((i) => (counts[i.cat] = (counts[i.cat] || 0) + 1));
+
+  return `${mine ? trackCard(mine) : ""}${closedBanner()}
+  <section class="hero-banner" aria-label="Brew & Bite Café">
+    <img src="assets/cafe-hero.jpg" alt="Fresh latte art poured at Brew & Bite Café" />
+    <div class="hero-scrim"></div>
+    <div class="hero-content">
+      <div class="hero-meta">
+        <span class="hero-status ${open ? "open" : "closed"}">${open ? "Open for orders" : "Currently closed"}</span>
+        <span class="hero-status">Table ${esc(qrTable())}</span>
+      </div>
+      <h1>Crafted fresh, poured warm.</h1>
+      <p>Pick your favourites from the menu below — we’ll prepare everything fresh and bring it right to your table.</p>
+    </div>
+  </section>
+
+  <div class="menu-toolbar">
+    <div class="chips" role="tablist" aria-label="Menu categories">
+      ${CATS.map((c) => `<button type="button" role="tab" aria-selected="${c === S.cat}" class="chip ${c === S.cat ? "on" : ""}" data-act="cat" data-v="${c}">${c} <span class="chip-count">${counts[c] || 0}</span></button>`).join("")}
+    </div>
+    <div class="search-wrap">
+      ${IC.search}
+      <input id="msearch" type="search" placeholder="Search coffee, pizza…" value="${esc(S.search)}" aria-label="Search menu items" />
+    </div>
+  </div>
+
+  <div class="menu-grid" id="cust-grid">${menuGridHtml()}</div>
+
+  ${
+    n && open
+      ? `<button type="button" class="cart-dock" data-act="checkout" id="cart-dock">
+          <div class="cart-dock-left">
+            <span class="cart-count">${n}</span>
+            <div>
+              <strong>${inr(sub)} <span style="opacity:.7;font-weight:500;font-size:12px">+ GST</span></strong>
+              <small>${n} item${n > 1 ? "s" : ""} · Table ${esc(qrTable())}</small>
+            </div>
+          </div>
+          <span class="cart-dock-cta">View order ${IC.arrowRight}</span>
+        </button>`
+      : ""
+  }`;
+}
+
+/* ==========================================================================
+   CHEF KITCHEN DISPLAY SYSTEM (KDS)
+   ========================================================================== */
+function ticketCard(o) {
+  const m = Math.max(0, Math.floor((Date.now() - o.ts) / 60000));
+  const timerCls =
+    m >= 10 && o.status !== "ready" ? "late" : m >= 5 && o.status !== "ready" ? "mid" : "";
+  const isLate = m >= 10 && o.status !== "ready";
+  const nx = {
+    new: "Start cooking →",
+    preparing: "Mark ready →",
+    ready: "Mark served ✓",
+  }[o.status];
+  const btnCls =
+    o.status === "ready" ? "ok-btn" : o.status === "preparing" ? "" : "";
+  return `<article class="ticket ${isLate ? "late" : ""}">
+    <div class="ticket-head">
+      <div>
+        <span class="ticket-num">#${esc(o.id.slice(-4).toUpperCase())}</span>
+        <span class="ticket-table">TBL ${esc(o.table)}</span>
+      </div>
+      <span class="ticket-timer ${timerCls}">${m < 1 ? "NEW" : m + "m"}</span>
+    </div>
+    <ul class="ticket-items">
+      ${(o.items || []).map((x) => `<li><span class="ticket-qty">${x.q}×</span><span>${esc(x.n)}</span></li>`).join("")}
+    </ul>
+    ${o.note ? `<div class="ticket-note">${IC.note}<span>${esc(o.note)}</span></div>` : ""}
+    <div class="ticket-meta">
+      <span>${esc(o.name || "Guest")}</span>
+      <span class="tag ${o.paid ? "g" : o.pay === "upi" ? "w" : ""}">${
+        o.paid
+          ? "Paid " + esc(String(o.pay || "").toUpperCase())
+          : o.pay === "upi"
+            ? "Verify UPI"
+            : "Pay at counter"
+      }</span>
+    </div>
+    <div class="ticket-actions">
+      ${o.pay === "upi" && !o.paid ? `<button type="button" class="ok-btn" data-act="paid" data-id="${o.id}">${IC.check} Payment received</button>` : ""}
+      <button type="button" class="${btnCls}" data-act="adv" data-id="${o.id}">${nx}</button>
+    </div>
+  </article>`;
+}
+
+function stockGridHtml() {
+  const q = S.stockSearch.trim().toLowerCase();
+  const list = menuList().filter(
+    (i) => !q || String(i.name || "").toLowerCase().includes(q) || String(i.cat || "").toLowerCase().includes(q),
+  );
+  if (!list.length)
+    return `<p style="color:var(--mut);font-size:13px;grid-column:1/-1;margin:8px 0">No items match “${esc(q)}”.</p>`;
+  return list
+    .map(
+      (i) => `<button type="button" class="stock-chip ${isOut(i) ? "is-out" : ""}" data-act="stock" data-id="${i.id}" title="Tap to toggle availability">
+        <span class="stock-name">${esc(i.e || "")} ${esc(i.name)}</span>
+        <span class="stock-dot" aria-label="${isOut(i) ? "Sold out" : "Available"}"></span>
+      </button>`,
+    )
+    .join("");
+}
+
+function vChef() {
+  const active = S.orders.filter((o) => ["new", "preparing", "ready"].includes(o.status));
+  const cNew = active.filter((o) => o.status === "new").length;
+  const cPrep = active.filter((o) => o.status === "preparing").length;
+  const cReady = active.filter((o) => o.status === "ready").length;
+  const avgWait = active.length
+    ? Math.round(active.reduce((a, o) => a + Math.max(0, (Date.now() - o.ts) / 60000), 0) / active.length)
+    : 0;
+  const lateCount = active.filter((o) => o.status !== "ready" && (Date.now() - o.ts) / 60000 >= 10).length;
+  const soldOutCount = menuList().filter(isOut).length;
+
+  const col = (st, t) => {
+    const l = S.orders
+      .filter((o) => o.status === st)
+      .sort((a, b) => a.ts - b.ts);
+    return `<section class="col" data-col="${st}">
+      <div class="col-head">
+        <span class="col-title"><span class="col-dot"></span>${t}</span>
+        <span class="badge">${l.length}</span>
+      </div>
+      ${
+        l.map(ticketCard).join("") ||
+        `<div class="empty-state" style="padding:48px 12px">${IC.coffee}<b>All clear</b><p>No tickets in ${t.toLowerCase()} right now.</p></div>`
+      }
+    </section>`;
+  };
+
+  return `<div class="kds-top">
+    <div>
+      <h1>Kitchen Display</h1>
+      <p>Tickets update live and sort oldest first. Orders waiting over 10 minutes highlight in red.</p>
+    </div>
+    <div class="row-wrap">
+      ${lateCount ? `<span class="tag b">${lateCount} overdue</span>` : `<span class="tag g">On pace</span>`}
+      <span class="kds-clock" id="kds-clock">${istClockText()}</span>
+    </div>
+  </div>
+
+  <section class="kds-stats" aria-label="Kitchen summary">
+    <div class="kds-stat warn"><div><span>New Queue</span><b>${cNew}</b></div></div>
+    <div class="kds-stat"><div><span>Cooking</span><b>${cPrep}</b></div></div>
+    <div class="kds-stat ok"><div><span>Ready</span><b>${cReady}</b></div></div>
+    <div class="kds-stat ${avgWait >= 10 ? "bad" : ""}"><div><span>Avg Wait</span><b>${avgWait}<small style="font-size:14px;font-weight:500">m</small></b></div></div>
+  </section>
+
+  <div class="kan">
+    ${col("new", "New")}
+    ${col("preparing", "Cooking")}
+    ${col("ready", "Ready to serve")}
+  </div>
+
+  <section class="stock-panel">
+    <div class="row" style="flex-wrap:wrap;gap:10px">
+      <div>
+        <h3 style="font-size:19px">Item Availability</h3>
+        <p class="panel-sub">Tap any dish to mark it sold out. Changes sync to customer menus instantly. (${menuList().length - soldOutCount} in stock · ${soldOutCount} sold out)</p>
+      </div>
+      <div class="search-wrap" style="width:220px">
+        ${IC.search}
+        <input id="stocksearch" type="search" placeholder="Filter menu…" value="${esc(S.stockSearch)}" aria-label="Filter stock items" />
+      </div>
+    </div>
+    <div class="stock-grid" id="chef-stock-grid">${stockGridHtml()}</div>
+  </section>`;
+}
+
+/* ==========================================================================
+   OWNER OPERATIONS WORKSPACE
+   ========================================================================== */
+function pendingUpiBox() {
   const p = S.orders
     .filter((o) => o.status === "pending")
     .sort((a, b) => a.ts - b.ts);
   if (!p.length) return "";
-  return `<div class="box" style="border:2px solid var(--warn);margin-bottom:16px"><h3>💳 UPI payments to confirm <span class="badge">${p.length}</span></h3><p style="font-size:13px;color:var(--mut);margin:4px 0 10px">Open the FamPay app, check the amount, then confirm.</p>${p.map((o) => `<div class="oc"><div class="row"><b>#${esc(o.id.slice(-4))} · ${esc(o.name)} · ${inr(o.total)}</b><span class="tag">Table ${esc(o.table)}</span></div><div style="font-size:13px;color:var(--mut)">📞 ${esc(o.phone || "")} · ${(o.items || []).map((x) => x.q + "× " + esc(x.n)).join(", ")}</div><div class="row" style="margin-top:8px;gap:8px"><button style="flex:1" data-act="paid" data-id="${o.id}">✓ Payment received</button><button class="ghost" data-act="payno" data-id="${o.id}">Not received</button></div></div>`).join("")}</div>`;
+  return `<section class="pending-alert" aria-live="polite">
+    <div class="row">
+      <div class="row-wrap">
+        <h3 style="font-size:19px">UPI payments to confirm</h3>
+        <span class="badge">${p.length}</span>
+      </div>
+      <span class="tag w">Action needed</span>
+    </div>
+    <p class="panel-sub">Verify the exact amount in your UPI / FamPay app before sending the order to the kitchen.</p>
+    ${p
+      .map(
+        (o) => `<div class="pending-item">
+          <div class="row" style="flex-wrap:wrap">
+            <div>
+              <b class="mono" style="font-size:15px">#${esc(o.id.slice(-4).toUpperCase())}</b>
+              <span style="margin:0 6px;color:var(--mut)">·</span>
+              <b>${esc(o.name || "Guest")}</b>
+              <span class="tag" style="margin-left:6px">Table ${esc(o.table)}</span>
+            </div>
+            <b style="font-size:17px;color:var(--acc)" class="tabular">${inr(o.total)}</b>
+          </div>
+          <div style="font-size:13px;color:var(--mut)">${(o.items || []).map((x) => `${x.q}× ${esc(x.n)}`).join(", ")}${o.phone ? ` · ${esc(o.phone)}` : ""}</div>
+          <div class="row-wrap" style="margin-top:4px">
+            <button type="button" class="ok-btn" style="flex:1" data-act="paid" data-id="${o.id}">${IC.check} Payment received</button>
+            <button type="button" class="ghost" data-act="payno" data-id="${o.id}">Not received</button>
+          </div>
+        </div>`,
+      )
+      .join("")}
+  </section>`;
 }
-function vOwner() {
-  const o = S.orders,
-    rev = o.filter((x) => x.paid).reduce((a, x) => a + x.total, 0),
-    all = o.reduce((a, x) => a + x.total, 0),
-    tally = {},
-    pays = { counter: 0, upi: 0, card: 0 };
-  o.forEach((x) => {
-    pays[x.pay] = (pays[x.pay] || 0) + 1;
-    (x.items || []).forEach((i) => (tally[i.n] = (tally[i.n] || 0) + i.q));
+
+function hoursCard() {
+  const h = S.hours || { open: "09:00", close: "22:00", mode: "auto" };
+  const s = openState();
+  return `<section class="panel-card">
+    <div class="row" style="flex-wrap:wrap;gap:10px">
+      <div>
+        <h3>Café hours</h3>
+        <p class="panel-sub">Automatic mode opens &amp; closes ordering daily on India time (IST). Active orders continue uninterrupted.</p>
+      </div>
+      <span class="tag ${s.open ? "g" : "b"}">${s.open ? "Open now" : "Closed now"}</span>
+    </div>
+    <div class="hours-grid">
+      <div>
+        <label class="field-lbl" for="hopen">Opens</label>
+        <input id="hopen" type="time" value="${esc(h.open)}" />
+      </div>
+      <div>
+        <label class="field-lbl" for="hclose">Closes</label>
+        <input id="hclose" type="time" value="${esc(h.close)}" />
+      </div>
+      <div>
+        <label class="field-lbl" for="hmode">Mode</label>
+        <select id="hmode">
+          <option value="auto" ${h.mode === "auto" ? "selected" : ""}>Automatic (by timing)</option>
+          <option value="open" ${h.mode === "open" ? "selected" : ""}>Open now (override)</option>
+          <option value="closed" ${h.mode === "closed" ? "selected" : ""}>Closed now (override)</option>
+        </select>
+      </div>
+      <button type="button" data-act="hours" style="height:42px">Save hours</button>
+    </div>
+  </section>`;
+}
+
+function paymentDonutSvg(pays) {
+  const entries = [
+    { k: "counter", label: "At counter", count: pays.counter || 0, color: "#a94f1e" },
+    { k: "upi", label: "UPI", count: pays.upi || 0, color: "#2e6b46" },
+    { k: "card", label: "Card", count: pays.card || 0, color: "#d49a3a" },
+  ];
+  const total = entries.reduce((a, e) => a + e.count, 0);
+  const r = 42,
+    circ = 2 * Math.PI * r;
+  let offset = 0;
+  const rings = total
+    ? entries
+        .filter((e) => e.count > 0)
+        .map((e) => {
+          const dash = (e.count / total) * circ;
+          const el = `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${e.color}" stroke-width="14" stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 56 56)"/>`;
+          offset += dash;
+          return el;
+        })
+        .join("")
+    : `<circle cx="56" cy="56" r="${r}" fill="none" stroke="var(--bg-elev)" stroke-width="14"/>`;
+
+  return `<div class="pay-donut-wrap">
+    <svg width="112" height="112" viewBox="0 0 112 112" aria-label="Payment split chart">
+      ${rings}
+      <text x="56" y="53" text-anchor="middle" fill="var(--ink)" font-family="var(--font-display)" font-size="20" font-weight="600">${total}</text>
+      <text x="56" y="69" text-anchor="middle" fill="var(--mut)" font-size="10" font-weight="600">ORDERS</text>
+    </svg>
+    <div class="pay-legend">
+      ${entries
+        .map(
+          (e) => `<div class="pay-leg-row">
+            <span class="pay-leg-name"><span class="pay-swatch" style="background:${e.color}"></span>${e.label}</span>
+            <span class="tabular"><b>${e.count}</b> <small style="color:var(--mut)">(${total ? Math.round((e.count / total) * 100) : 0}%)</small></span>
+          </div>`,
+        )
+        .join("")}
+    </div>
+  </div>`;
+}
+
+function hourlyActivityHtml(orders) {
+  const startH = 9;
+  const buckets = Array(12).fill(0);
+  orders.forEach((o) => {
+    const h = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(
+        new Date(o.ts || Date.now()),
+      ),
+    );
+    const idx = h - startH;
+    if (idx >= 0 && idx < 12) buckets[idx]++;
   });
-  const top = Object.entries(tally)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 6),
-    mx = top.length ? top[0][1] : 1,
-    rec = [...o].sort((a, b) => b.ts - a.ts).slice(0, 12);
-  return `<h2 style="margin-bottom:12px">Owner dashboard</h2>${pendingBox()}${hoursBox()}<div class="stats"><div class="stat"><b>${inr(rev)}</b><span>Revenue collected</span></div><div class="stat"><b>${o.length}</b><span>Total orders</span></div><div class="stat"><b>${inr(o.length ? Math.round(all / o.length) : 0)}</b><span>Average order</span></div><div class="stat"><b>${o.filter((x) => !["served", "cancelled", "pending"].includes(x.status)).length}</b><span>Open orders</span></div></div>
-<div class="two"><div class="box"><h3>Top sellers</h3>${top.map(([n, q]) => `<div class="row" style="font-size:14px"><span>${esc(n)}</span><b>${q}</b></div><div class="bar" style="width:${Math.round((q / mx) * 100)}%"></div>`).join("") || '<p class="empty">No sales yet</p>'}</div>
-<div class="box"><h3>Payments</h3>${Object.entries(pays)
-    .map(
-      ([k, v]) =>
-        `<div class="ln"><span>${{ counter: "At counter", upi: "UPI", card: "Card" }[k]}</span><b>${v}</b></div>`,
-    )
-    .join("")}</div></div>
-<div class="box" style="margin-bottom:18px"><h3 style="margin-bottom:8px">Recent orders</h3><div class="tw"><table><tr><th>#</th><th>Guest</th><th>Phone</th><th>Table</th><th>Total</th><th>Payment</th><th>Status</th></tr>${rec.map((x) => `<tr><td>${esc(x.id.slice(-4))}</td><td>${esc(x.name)}</td><td>${esc(x.phone || "—")}</td><td>${esc(x.table)}</td><td>${inr(x.total)}</td><td>${x.paid ? "Paid" : "Due"} · ${esc(x.pay)}${x.pay === "upi" && !x.paid ? ` <button data-act="paid" data-id="${x.id}" style="padding:3px 8px;font-size:12px">✓ Received</button>` : ""}</td><td>${esc(x.status)}${waBtn(x)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">No orders yet</td></tr>'}</table></div></div>
-<div class="box"><div class="row" style="margin-bottom:10px"><h3>Menu manager</h3>${S.menu.length ? "" : '<button data-act="seed">Load starter menu</button>'}</div>${
-    S.menu.length
-      ? S.menu
-          .map(
-            (i) =>
-              `<div class="mrow"><input data-f="e" data-id="${i.id}" value="${esc(i.e)}"><input data-f="name" data-id="${i.id}" value="${esc(i.name)}"><input type="number" min="0" data-f="price" data-id="${i.id}" value="${i.price}"><select data-f="cat" data-id="${i.id}">${CATS.slice(
-                1,
-              )
-                .map(
-                  (c) =>
-                    `<option ${c === i.cat ? "selected" : ""}>${c}</option>`,
-                )
-                .join(
-                  "",
-                )}</select><button class="ghost" data-act="stock" data-id="${i.id}">${isOut(i) ? "Sold out" : "In stock"}</button><button class="del" data-act="del" data-id="${i.id}">✕</button></div>`,
-          )
-          .join("")
-      : '<p class="empty">Customers currently see a starter menu. Load it here to edit prices and items.</p>'
-  }
-<h3 style="margin:14px 0 6px;font-size:16px">Add an item</h3><div class="mrow"><input id="ne" placeholder="🍩" maxlength="4"><input id="nn" placeholder="Item name"><input id="np" type="number" min="0" placeholder="₹"><select id="nc">${CATS.slice(
-    1,
-  )
-    .map((c) => `<option>${c}</option>`)
-    .join("")}</select><button data-act="add">Add</button></div></div>`;
+  const max = Math.max(1, ...buckets);
+  return `<div class="hourly-chart" aria-label="Orders by hour (IST)">
+    ${buckets
+      .map((c, i) => {
+        const hr = startH + i;
+        const lbl = hr === 12 ? "12p" : hr > 12 ? hr - 12 + "p" : hr + "a";
+        const pct = Math.max(6, Math.round((c / max) * 100));
+        return `<div class="h-col" title="${lbl}: ${c} order${c === 1 ? "" : "s"}">
+          <div class="h-bar ${c ? "active" : ""}" style="height:${c ? pct : 6}%"></div>
+          <span class="h-lbl">${lbl}</span>
+        </div>`;
+      })
+      .join("")}
+  </div>`;
 }
-const ss = {
-  get: (k) => {
-    try {
-      return sessionStorage.getItem(k);
-    } catch (e) {
-      return null;
+
+function ownerOrdersTableHtml() {
+  const q = S.orderSearch.trim().toLowerCase();
+  const list = [...S.orders]
+    .filter((o) => {
+      if (S.orderFilter === "open" && ["served", "cancelled", "pending"].includes(o.status)) return false;
+      if (S.orderFilter === "pending" && o.status !== "pending") return false;
+      if (S.orderFilter === "served" && o.status !== "served") return false;
+      if (S.orderFilter === "cancelled" && o.status !== "cancelled") return false;
+      if (!q) return true;
+      return (
+        String(o.id).toLowerCase().includes(q) ||
+        String(o.name || "").toLowerCase().includes(q) ||
+        String(o.table || "").includes(q) ||
+        String(o.phone || "").includes(q)
+      );
+    })
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, S.ownerTab === "orders" ? 60 : 12);
+
+  if (!list.length) {
+    return `<tr><td colspan="7"><div class="empty-state" style="padding:26px">${IC.orders}<b>No orders found</b><p>Orders placed by customers will appear here in real time.</p></div></td></tr>`;
+  }
+  return list
+    .map((x) => {
+      const stCls = {
+        new: "i",
+        preparing: "w",
+        ready: "g",
+        served: "g",
+        pending: "w",
+        cancelled: "b",
+      }[x.status] || "";
+      return `<tr>
+        <td class="mono"><b>#${esc(x.id.slice(-4).toUpperCase())}</b></td>
+        <td>${esc(x.name || "Guest")}${x.phone ? `<div style="font-size:11.5px;color:var(--mut)">${esc(x.phone)}</div>` : ""}</td>
+        <td><span class="tag">T${esc(x.table)}</span></td>
+        <td class="tabular"><b>${inr(x.total)}</b></td>
+        <td>
+          <span class="tag ${x.paid ? "g" : "w"}">${x.paid ? "Paid" : "Due"} · ${esc(String(x.pay || "").toUpperCase())}</span>
+          ${x.pay === "upi" && !x.paid ? ` <button type="button" class="ok-btn sm" data-act="paid" data-id="${x.id}" style="margin-left:4px">${IC.check} Paid</button>` : ""}
+        </td>
+        <td><span class="tag ${stCls}">${esc(x.status)}</span></td>
+        <td>
+          <div class="row-wrap">
+            <button type="button" class="ghost sm" data-act="receipt" data-id="${x.id}">${IC.receipt} Bill</button>
+            ${waBtn(x)}
+          </div>
+        </td>
+      </tr>`;
+    })
+    .join("");
+}
+
+function ownerOrdersSection(showFullControls = true) {
+  const filters = [
+    ["all", "All"],
+    ["open", "In kitchen"],
+    ["pending", "Pending UPI"],
+    ["served", "Served"],
+    ["cancelled", "Cancelled"],
+  ];
+  return `<section class="panel-card">
+    <div class="row" style="flex-wrap:wrap;gap:12px">
+      <div>
+        <h3>${showFullControls ? "Orders log" : "Recent orders"}</h3>
+        <p class="panel-sub">${showFullControls ? "Filter, confirm payments, and open printable bills." : "Latest incoming orders across all tables."}</p>
+      </div>
+      ${
+        showFullControls
+          ? `<div class="search-wrap" style="width:220px">${IC.search}<input id="osearch" type="search" placeholder="Search #, table, name…" value="${esc(S.orderSearch)}" aria-label="Search orders" /></div>`
+          : `<button type="button" class="ghost sm" data-act="otab" data-v="orders">View all ${IC.arrowRight}</button>`
+      }
+    </div>
+    ${
+      showFullControls
+        ? `<div class="chips" style="margin-top:12px">${filters.map(([k, l]) => `<button type="button" class="chip ${S.orderFilter === k ? "on" : ""}" data-act="ofilter" data-v="${k}">${l}</button>`).join("")}</div>`
+        : ""
     }
-  },
-  set: (k, v) => {
-    try {
-      sessionStorage.setItem(k, v);
-    } catch (e) {}
-  },
-};
-/* staff PINs: change these before opening the cafe */
+    <div class="table-wrap">
+      <table class="ops-table">
+        <thead><tr><th>Order</th><th>Guest</th><th>Table</th><th>Total</th><th>Payment</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="owner-orders-body">${ownerOrdersTableHtml()}</tbody>
+      </table>
+    </div>
+  </section>`;
+}
+
+function ownerMenuSection() {
+  const cats = ["All", ...CATS.slice(1)];
+  const list = S.menu.filter((i) => S.menuCat === "All" || i.cat === S.menuCat);
+  return `<section class="panel-card">
+    <div class="row" style="flex-wrap:wrap;gap:10px">
+      <div>
+        <h3>Menu manager</h3>
+        <p class="panel-sub">Edit names, prices, categories, or availability. Changes save immediately on blur/change.</p>
+      </div>
+      ${S.menu.length ? "" : `<button type="button" data-act="seed">Load starter menu</button>`}
+    </div>
+
+    ${
+      S.menu.length
+        ? `<div class="chips" style="margin-top:14px">${cats.map((c) => `<button type="button" class="chip ${S.menuCat === c ? "on" : ""}" data-act="mcat" data-v="${c}">${c}</button>`).join("")}</div>
+           <div class="mgr-list">
+             ${list
+               .map((i) => {
+                 const p = photoFor(i);
+                 const thumb = p
+                   ? `<img class="mgr-thumb" src="${esc(p)}" alt="" loading="lazy">`
+                   : `<div class="mgr-thumb-fb">${esc(i.e || "🍽️")}</div>`;
+                 return `<div class="mgr-row">
+                   ${thumb}
+                   <input data-f="e" data-id="${i.id}" value="${esc(i.e)}" aria-label="Emoji" style="text-align:center" />
+                   <input data-f="name" data-id="${i.id}" value="${esc(i.name)}" aria-label="Item name" />
+                   <input type="number" min="0" data-f="price" data-id="${i.id}" value="${i.price}" aria-label="Price in rupees" />
+                   <select data-f="cat" data-id="${i.id}" aria-label="Category">${CATS.slice(1).map((c) => `<option ${c === i.cat ? "selected" : ""}>${c}</option>`).join("")}</select>
+                   <button type="button" class="${isOut(i) ? "bad-btn" : "ghost"} sm" data-act="stock" data-id="${i.id}">${isOut(i) ? "Sold out" : "In stock"}</button>
+                   <button type="button" class="ghost sm" data-act="del" data-id="${i.id}" aria-label="Delete ${esc(i.name)}" title="Delete item" style="color:var(--bad)">${IC.trash}</button>
+                 </div>`;
+               })
+               .join("")}
+           </div>`
+        : `<div class="empty-state" style="padding:26px">${IC.coffee}<b>Using starter menu</b><p>Customers currently see the built-in 13-item starter menu. Load it into your database to edit prices or toggle items.</p></div>`
+    }
+
+    <div style="margin-top:20px">
+      <h4 style="font-size:16px">Add a new item</h4>
+      <div class="mgr-add-form">
+        <input id="ne" placeholder="🍩" maxlength="4" style="text-align:center" aria-label="New item emoji" />
+        <input id="nn" placeholder="Item name (e.g. Hazelnut Latte)" aria-label="New item name" />
+        <input id="np" type="number" min="0" placeholder="₹ Price" aria-label="New item price" />
+        <select id="nc" aria-label="New item category">${CATS.slice(1).map((c) => `<option>${c}</option>`).join("")}</select>
+        <button type="button" data-act="add">Add item</button>
+      </div>
+    </div>
+  </section>`;
+}
+
+function vOwner() {
+  const o = S.orders;
+  const rev = o.filter((x) => x.paid).reduce((a, x) => a + (x.total || 0), 0);
+  const all = o.reduce((a, x) => a + (x.total || 0), 0);
+  const openCount = o.filter((x) => !["served", "cancelled", "pending"].includes(x.status)).length;
+  const pendCount = o.filter((x) => x.status === "pending").length;
+  const tally = {};
+  const revByItem = {};
+  const pays = { counter: 0, upi: 0, card: 0 };
+  o.forEach((x) => {
+    if (x.status === "cancelled") return;
+    pays[x.pay] = (pays[x.pay] || 0) + 1;
+    (x.items || []).forEach((i) => {
+      tally[i.n] = (tally[i.n] || 0) + i.q;
+      revByItem[i.n] = (revByItem[i.n] || 0) + i.p * i.q;
+    });
+  });
+  const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const mx = top.length ? top[0][1] : 1;
+
+  const navItems = [
+    ["overview", "Overview", IC.grid, 0],
+    ["orders", "Orders", IC.orders, pendCount],
+    ["menu", "Menu Manager", IC.coffee, 0],
+    ["hours", "Hours & QR", IC.clock, 0],
+  ];
+
+  let body = "";
+  if (S.ownerTab === "overview") {
+    body = `
+      <div class="page-head">
+        <div>
+          <h1>Overview</h1>
+          <p>Live snapshot of sales, active kitchen flow, and payment verification.</p>
+        </div>
+        <a href="qr.html" class="btn ghost sm">${IC.qr} Table QR Codes</a>
+      </div>
+      ${pendingUpiBox()}
+      <section class="stats-grid" aria-label="Key metrics">
+        <div class="stat-card">
+          <div class="stat-label"><span>Collected revenue</span><span class="stat-icon">${IC.wallet}</span></div>
+          <div class="stat-val">${inr(rev)}</div>
+          <div class="stat-sub">Total booked: ${inr(all)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span>Total orders</span><span class="stat-icon">${IC.orders}</span></div>
+          <div class="stat-val">${o.length}</div>
+          <div class="stat-sub">${o.filter((x) => x.status === "served").length} served</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span>Average order</span><span class="stat-icon">${IC.trending}</span></div>
+          <div class="stat-val">${inr(o.length ? Math.round(all / o.length) : 0)}</div>
+          <div class="stat-sub">Incl. 5% GST</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label"><span>Active in kitchen</span><span class="stat-icon">${IC.flame}</span></div>
+          <div class="stat-val">${openCount}</div>
+          <div class="stat-sub">${pendCount ? pendCount + " awaiting UPI" : "No pending checks"}</div>
+        </div>
+      </section>
+      <div class="charts-grid">
+        <section class="panel-card">
+          <h3>Top sellers</h3>
+          <p class="panel-sub">Highest volume dishes ordered</p>
+          ${
+            top.length
+              ? `<div class="rank-list">${top
+                  .map(
+                    ([n, q]) => `<div>
+                      <div class="rank-item-top">
+                        <span>${esc(n)}</span>
+                        <span class="tabular">${q} sold <small style="color:var(--mut);font-weight:500">· ${inr(revByItem[n])}</small></span>
+                      </div>
+                      <div class="rank-track"><div class="rank-fill" style="width:${Math.round((q / mx) * 100)}%"></div></div>
+                    </div>`,
+                  )
+                  .join("")}</div>`
+              : `<div class="empty-state" style="padding:26px">${IC.coffee}<p>Sales rankings will appear once orders roll in.</p></div>`
+          }
+        </section>
+        <section class="panel-card">
+          <h3>Payment mix</h3>
+          <p class="panel-sub">Share by checkout method</p>
+          ${paymentDonutSvg(pays)}
+        </section>
+      </div>
+      <section class="panel-card">
+        <div class="row">
+          <div>
+            <h3>Hourly order volume</h3>
+            <p class="panel-sub">Peak café hours today (9 AM – 8 PM IST)</p>
+          </div>
+        </div>
+        ${hourlyActivityHtml(o)}
+      </section>
+      ${ownerOrdersSection(false)}
+    `;
+  } else if (S.ownerTab === "orders") {
+    body = `
+      <div class="page-head">
+        <div>
+          <h1>Orders</h1>
+          <p>Verify pending UPI transfers, inspect statuses, and print receipts.</p>
+        </div>
+      </div>
+      ${pendingUpiBox()}
+      ${ownerOrdersSection(true)}
+    `;
+  } else if (S.ownerTab === "menu") {
+    body = `
+      <div class="page-head">
+        <div>
+          <h1>Menu Manager</h1>
+          <p>Update prices, add new specials, or mark items sold out instantly.</p>
+        </div>
+      </div>
+      ${ownerMenuSection()}
+    `;
+  } else if (S.ownerTab === "hours") {
+    body = `
+      <div class="page-head">
+        <div>
+          <h1>Hours &amp; Table QRs</h1>
+          <p>Control café opening hours and generate printable QR table cards.</p>
+        </div>
+      </div>
+      ${hoursCard()}
+      <section class="panel-card">
+        <div class="row" style="flex-wrap:wrap;gap:14px">
+          <div>
+            <h3>Printable Table QR Studio</h3>
+            <p class="panel-sub">Generate crisp, print-ready table tents linking directly to each table number (1–20).</p>
+          </div>
+          <a href="qr.html" class="btn">${IC.qr} Open QR Studio</a>
+        </div>
+      </section>
+    `;
+  }
+
+  return `<div class="owner-layout">
+    <aside class="owner-sidebar" aria-label="Owner navigation">
+      ${navItems
+        .map(
+          ([id, lbl, ic, b]) => `<button type="button" class="owner-nav-btn ${S.ownerTab === id ? "on" : ""}" data-act="otab" data-v="${id}">
+            <span class="owner-nav-left">${ic}<span>${lbl}</span></span>
+            ${b ? `<span class="badge">${b}</span>` : ""}
+          </button>`,
+        )
+        .join("")}
+      <div class="owner-side-divider"></div>
+      <a class="owner-side-link" href="chef.html">${IC.flame} Kitchen Display ${IC.ext}</a>
+      <a class="owner-side-link" href="customer.html">${IC.coffee} Customer Menu ${IC.ext}</a>
+      <a class="owner-side-link" href="qr.html">${IC.qr} Table QR Studio ${IC.ext}</a>
+    </aside>
+    <div class="owner-content">${body}</div>
+  </div>`;
+}
+
+/* ==========================================================================
+   STAFF AUTH / LOCK SCREEN
+   ========================================================================== */
 const PINS = { chef: "1234", owner: "4321" };
-/* The owner login also opens the chef page; the chef login opens only the chef page. */
 const authed = () => {
   const r = route();
   if (!PINS[r]) return true;
@@ -445,11 +1158,21 @@ const authed = () => {
     (r === "chef" && ss.get("cafe_auth_owner") === "1")
   );
 };
-const vLock = () =>
-  `<div class="box" style="max-width:340px;margin:60px auto;text-align:center"><h2>🔒 ${route() === "chef" ? "Kitchen" : "Owner"} login</h2><p style="color:var(--mut)">${FB ? "Enter your staff password." : "Enter the staff PIN to continue."}</p><input id="pin" type="password" ${FB ? "" : 'inputmode="numeric"'} maxlength="64" placeholder="${FB ? "Password" : "PIN"}" style="text-align:center;margin:10px 0"><button style="width:100%" data-act="unlock">Unlock</button></div>`;
+const vLock = () => `<div class="lock-shell">
+  <div class="lock-card">
+    <div class="lock-emblem">${IC.lock}</div>
+    <h1>${route() === "chef" ? "Kitchen Display" : "Owner Dashboard"}</h1>
+    <p>${FB ? "Sign in with your staff password to access live orders." : "Enter your staff PIN to continue."}</p>
+    <input id="pin" type="password" ${FB ? "" : 'inputmode="numeric"'} maxlength="64" placeholder="${FB ? "Password" : "••••"}" autocomplete="current-password" />
+    <button type="button" style="width:100%;padding:12px" data-act="unlock">Unlock workspace</button>
+    <a class="lock-back" href="index.html">← Back to Brew &amp; Bite Portal</a>
+  </div>
+</div>`;
+
+/* Render Orchestrator */
 function render() {
-  const r = route(),
-    a = document.activeElement;
+  const r = route();
+  const a = document.activeElement;
   if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $("#view").contains(a))
     return;
   const lb = $("#lockbtn");
@@ -457,82 +1180,155 @@ function render() {
   $("#view").innerHTML = authed()
     ? { customer: vCust, chef: vChef, owner: vOwner }[r]()
     : vLock();
+  updateHeaderDecor();
 }
-/* receipt */
+
+/* ==========================================================================
+   RECEIPT & CHECKOUT MODALS
+   ========================================================================== */
 function receipt(o) {
   const pm =
-      { counter: "Pay at counter", upi: "UPI", card: "Card" }[o.pay] || o.pay,
-    L = (a, b, c = "") =>
-      `<div class="ln ${c}"><span>${a}</span><span>${b}</span></div>`;
-  $("#modal").innerHTML =
-    `<div class="sheet"><div id="receipt"><div style="text-align:center"><h2>☕ Brew & Bite Café</h2><div style="color:var(--mut);font-size:13px">Customer receipt</div></div>${L("Order #" + esc(o.id.slice(-4)), new Date(o.ts).toLocaleString("en-IN"))}<div style="font-size:14px;color:var(--mut)">${esc(o.name)} · ${esc(o.phone || "")} · Table ${esc(o.table)}</div><hr style="border:0;border-top:1px dashed var(--line);margin:10px 0">${(o.items || []).map((x) => L(x.q + " × " + esc(x.n), inr(x.p * x.q))).join("")}${L("Subtotal", inr(o.sub))}${L("GST (5%)", inr(o.gst))}${L("Total", inr(o.total), "tot")}${L("Payment", pm + " · " + (o.paid ? "Paid" : o.pay === "upi" ? "Awaiting confirmation" : "Due at counter"))}<p style="text-align:center;color:var(--mut);font-size:13px;margin:12px 0 0">Thank you for visiting! 💛</p></div><div class="row noprint" style="margin-top:14px"><button class="ghost" data-act="close">Close</button><button data-act="print">🖨️ Print / Save as PDF</button></div></div>`;
+    { counter: "Pay at counter", upi: "UPI", card: "Card" }[o.pay] || o.pay;
+  const L = (a, b, c = "") =>
+    `<div class="ln ${c}"><span>${a}</span><span class="tabular">${b}</span></div>`;
+  const paidTag = o.paid
+    ? `<span class="receipt-stamp tag g">Paid · ${esc(pm)}</span>`
+    : o.pay === "upi"
+      ? `<span class="receipt-stamp tag w">Awaiting UPI check</span>`
+      : `<span class="receipt-stamp tag">Due at counter</span>`;
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="receipt-card" id="receipt">
+      <div class="receipt-brand">
+        <h2>Brew &amp; Bite Café</h2>
+        <span>Customer Order Receipt</span>
+        <div>${paidTag}</div>
+      </div>
+      ${L("Order #" + esc(o.id.slice(-4).toUpperCase()), new Date(o.ts).toLocaleString("en-IN"))}
+      <div style="font-size:13px;color:var(--mut);margin-bottom:10px">${esc(o.name || "Guest")}${o.phone ? " · " + esc(o.phone) : ""} · Table ${esc(o.table)}</div>
+      <div style="border-top:1px dashed var(--line-strong);padding-top:8px">
+        ${(o.items || []).map((x) => L(`${x.q} × ${esc(x.n)}`, inr(x.p * x.q))).join("")}
+      </div>
+      <div style="border-top:1px dashed var(--line-strong);margin-top:8px;padding-top:8px">
+        ${L("Subtotal", inr(o.sub))}
+        ${L("GST (5%)", inr(o.gst))}
+        ${L("Total", inr(o.total), "tot")}
+      </div>
+      ${o.note ? `<p style="font-size:12.5px;color:var(--mut);margin:10px 0 0"><b>Note:</b> ${esc(o.note)}</p>` : ""}
+      <p style="text-align:center;color:var(--mut);font-size:12.5px;margin:14px 0 0">Freshly made for you · Thank you for visiting!</p>
+    </div>
+    <div class="row noprint" style="margin-top:16px">
+      <button type="button" class="ghost" data-act="close">Close</button>
+      <button type="button" data-act="print">${IC.printer} Print / Save PDF</button>
+    </div>
+  </div>`;
   $("#modal").classList.add("open");
 }
-/* checkout */
 
 function mcart() {
-  const sub = cartSub(),
-    gst = Math.round(sub * 0.05);
-  $("#mcart").innerHTML =
+  const box = $("#mcart");
+  if (!box) return;
+  const sub = cartSub();
+  const gst = Math.round(sub * 0.05);
+  box.innerHTML =
     Object.entries(S.cart)
       .map(([id, q]) => {
         const i = menuList().find((x) => x.id === id);
         return i
-          ? `<div class="ln"><span>${esc(i.name)}</span><div class="qty"><button data-act="dec" data-id="${id}">−</button><b>${q}</b><button data-act="inc" data-id="${id}">+</button><span style="min-width:62px;text-align:right">${inr(i.price * q)}</span></div></div>`
+          ? `<div class="ln">
+              <span style="font-weight:600">${esc(i.name)}</span>
+              <div class="row-wrap" style="gap:10px">
+                <div class="qty"><button type="button" data-act="dec" data-id="${id}">−</button><b>${q}</b><button type="button" data-act="inc" data-id="${id}">+</button></div>
+                <span class="tabular" style="min-width:60px;text-align:right;font-weight:600">${inr(i.price * q)}</span>
+              </div>
+            </div>`
           : "";
       })
       .join("") +
-    `<div class="ln"><span style="color:var(--mut)">GST (5%)</span><span>${inr(gst)}</span></div><div class="ln tot"><span>Total</span><span>${inr(sub + gst)}</span></div>`;
+    `<div class="ln" style="color:var(--mut);border-top:1px dashed var(--line);margin-top:6px;padding-top:8px"><span>GST (5%)</span><span class="tabular">${inr(gst)}</span></div>
+     <div class="ln tot"><span>Total payable</span><span class="tabular">${inr(sub + gst)}</span></div>`;
   const b = $("#pbtn");
-  if (b)
+  if (b) {
     b.textContent =
       S.pay === "upi"
-        ? `I’ve paid ${inr(sub + gst)} · Place order`
-        : "Place order";
+        ? `I've paid ${inr(sub + gst)} · Place order`
+        : `Place order · ${inr(sub + gst)}`;
+  }
 }
+
 function ppanel() {
+  const pp = $("#ppanel");
+  if (!pp) return;
   const sub = cartSub(),
     amt = sub + Math.round(sub * 0.05),
     u = UPI();
-  $("#ppanel").innerHTML =
+  pp.innerHTML =
     S.pay === "counter"
-      ? "Pay at the counter when your order is ready. Cash, UPI or card accepted."
+      ? `Pay at the counter when your order is ready. Cash, UPI, and cards are accepted.`
       : !u
-        ? "UPI is not set up yet. Please choose Pay at counter."
-        : `Scan with any UPI app and pay <b>${inr(amt)}</b><div id="upiqr" style="background:#fff;padding:8px;width:fit-content;margin:8px auto;border-radius:8px"></div><div>${esc(u.name || "")} · ${esc(u.id)}</div><a href="${esc(upiLink(amt))}" style="display:inline-block;margin-top:8px;color:var(--acc);font-weight:600">Pay with a UPI app on this phone</a><br><small>After paying, tap “I’ve paid” below. The cafe will confirm your payment.</small>`;
-  if (S.pay === "upi" && u && typeof QRCode !== "undefined" && $("#upiqr"))
+        ? `UPI is not set up yet. Please select Pay at counter.`
+        : `<div>Scan with any UPI app to pay <b class="tabular">${inr(amt)}</b></div>
+           <div class="upi-qr-box" id="upiqr"></div>
+           <div style="font-size:13px;font-weight:600">${esc(u.name || "Brew & Bite Café")}</div>
+           <div class="row-wrap" style="justify-content:center;margin-top:6px">
+             <span class="tag mono" style="font-size:12px">${esc(u.id)}</span>
+             <button type="button" class="ghost sm" data-act="copy-upi">${IC.copy} Copy ID</button>
+           </div>
+           <div style="margin-top:10px"><a class="btn sm" href="${esc(upiLink(amt))}">Open UPI app</a></div>
+           <small style="display:block;margin-top:8px;color:var(--mut)">After paying, tap “I've paid” below. Our counter confirms it before preparing.</small>`;
+  if (S.pay === "upi" && u && typeof QRCode !== "undefined" && $("#upiqr")) {
     new QRCode($("#upiqr"), {
       text: upiLink(amt),
       width: 150,
       height: 150,
       correctLevel: QRCode.CorrectLevel.M,
     });
-  document
-    .querySelectorAll(".pays button")
-    .forEach((b) => b.classList.toggle("on", b.dataset.v === S.pay));
+  }
+  $$(".pays button").forEach((b) =>
+    b.classList.toggle("on", b.dataset.v === S.pay),
+  );
   mcart();
 }
-const qrTable = () => {
-  const tb = +new URLSearchParams(location.search).get("table");
-  return tb >= 1 && tb <= 20 ? String(tb) : "1";
-};
+
 function checkout() {
   if (!Object.keys(S.cart).length) return;
   if (!openState().open) return toast("Sorry, we are closed right now.");
   S.pay = "counter";
   const tb = qrTable();
-  $("#modal").innerHTML =
-    `<div class="sheet"><div class="row"><h2 style="display:flex;align-items:center;gap:8px">Your order <span class="tag">Table ${esc(tb)}</span></h2><button class="ghost" data-act="close">✕</button></div><div id="mcart"></div><label>Notes for the chef (optional)</label><textarea id="cnote" rows="2" maxlength="140" placeholder="Less sugar, extra spicy…"></textarea><label>Payment</label><div class="pays"><button data-act="pay" data-v="counter">Pay at counter</button><button data-act="pay" data-v="upi">UPI</button></div><div class="panel" id="ppanel"></div><button id="pbtn" style="width:100%;margin-top:14px;padding:14px" data-act="place"></button></div>`;
+  const quickNotes = ["Less sugar", "Extra hot", "Less spicy", "No onion", "No ice"];
+  $("#modal").innerHTML = `<div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="row">
+      <div class="row-wrap">
+        <h2 style="font-size:23px">Your order</h2>
+        <span class="tag">Table ${esc(tb)}</span>
+      </div>
+      <button type="button" class="icon-btn" data-act="close" aria-label="Close checkout">${IC.x}</button>
+    </div>
+    <div class="sheet-items" id="mcart"></div>
+    <label class="field-lbl" for="cnote">Notes for the chef (optional)</label>
+    <textarea id="cnote" rows="2" maxlength="140" placeholder="Any preferences or allergies…"></textarea>
+    <div class="quick-notes">
+      ${quickNotes.map((t) => `<button type="button" class="quick-note-chip" data-act="qnote" data-v="${t}">${t}</button>`).join("")}
+    </div>
+    <label class="field-lbl" style="margin-top:16px">Payment method</label>
+    <div class="pays">
+      <button type="button" data-act="pay" data-v="counter"><b>Pay at counter</b><small>Cash, UPI or card</small></button>
+      <button type="button" data-act="pay" data-v="upi"><b>Pay via UPI</b><small>Scan QR instantly</small></button>
+    </div>
+    <div class="pay-panel" id="ppanel"></div>
+    <button type="button" id="pbtn" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="place"></button>
+  </div>`;
   $("#modal").classList.add("open");
   ppanel();
 }
+
 async function place() {
   if (!openState().open) return toast("Sorry, we are closed right now.");
-
   const b = $("#pbtn");
   b.disabled = true;
-  b.textContent = "Placing…";
-  await sleep(300);
+  b.textContent = "Placing order…";
+  await sleep(250);
   const sub = cartSub(),
     gst = Math.round(sub * 0.05),
     tb = qrTable(),
@@ -552,7 +1348,7 @@ async function place() {
     phone: "",
     waOptIn: false,
     table: tb,
-    note: $("#cnote").value.trim(),
+    note: ($("#cnote") && $("#cnote").value.trim()) || "",
     pay: S.pay,
     paid: false,
     status: S.pay === "upi" ? "pending" : "new",
@@ -577,20 +1373,55 @@ async function place() {
   receipt({ ...order, id });
   toast(
     order.status === "pending"
-      ? "Order sent! Waiting for payment confirmation."
-      : "Order placed! 🎉",
+      ? "Order sent! Waiting for UPI verification."
+      : "Order placed!",
   );
 }
-/* events */
+
+/* ==========================================================================
+   EVENT DELEGATION
+   ========================================================================== */
 document.addEventListener("click", async (e) => {
   if (e.target.id === "modal") return $("#modal").classList.remove("open");
+
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === "suspended") AC.resume();
+  } catch (x) {}
+
   const t = e.target.closest("[data-act]");
   if (!t) return;
   const a = t.dataset.act,
     id = t.dataset.id,
     m = menuList().find((x) => x.id === id);
-  if (a === "cat") {
+
+  if (a === "toggle-theme") {
+    toggleTheme();
+  } else if (a === "toggle-notif" || a === "notif") {
+    if (window.Notification && Notification.permission === "default") {
+      Notification.requestPermission().then((p) => {
+        if (p === "granted") {
+          S.soundMuted = false;
+          ls.set("cafe_muted", "0");
+          toast("Notifications & sound alerts on");
+        } else {
+          toast("Browser alerts blocked — sound alerts stay active");
+        }
+        syncNotifBtn();
+      });
+    } else {
+      S.soundMuted = !S.soundMuted;
+      ls.set("cafe_muted", S.soundMuted ? "1" : "0");
+      toast(S.soundMuted ? "Alerts muted" : "Sound alerts enabled");
+      syncNotifBtn();
+      if (!S.soundMuted) ping();
+    }
+  } else if (a === "cat") {
     S.cat = t.dataset.v;
+    render();
+  } else if (a === "reset-search") {
+    S.search = "";
+    S.cat = "All";
     render();
   } else if (a === "inc" || a === "dec") {
     const q = Math.max(0, (S.cart[id] || 0) + (a === "inc" ? 1 : -1));
@@ -606,15 +1437,39 @@ document.addEventListener("click", async (e) => {
   else if (a === "pay") {
     S.pay = t.dataset.v;
     ppanel();
+  } else if (a === "qnote") {
+    const ta = $("#cnote");
+    if (ta) {
+      const val = t.dataset.v;
+      const cur = ta.value.trim();
+      if (!cur.toLowerCase().includes(val.toLowerCase())) {
+        ta.value = cur ? cur + ", " + val : val;
+      }
+      ta.focus();
+    }
+  } else if (a === "copy-upi") {
+    const u = UPI();
+    if (u && navigator.clipboard) {
+      navigator.clipboard.writeText(u.id).then(() => toast("UPI ID copied"));
+    }
   } else if (a === "place") place();
   else if (a === "clear") {
     S.mine = null;
     ls.set("cafe_mine", "");
     render();
-  } else if (a === "adv") {
-    const o = S.orders.find((x) => x.id === id),
-      n = STEPS[STEPS.indexOf(o.status) + 1];
-    if (n)
+  } else if (a === "receipt") {
+    const o = S.orders.find((x) => x.id === (id || S.mine));
+    if (o) receipt(o);
+  } else if (a === "print") window.print();
+  else if (a === "adv") {
+    const o = S.orders.find((x) => x.id === id);
+    if (!o) return;
+    const n = STEPS[STEPS.indexOf(o.status) + 1];
+    if (n) {
+      if (o.waOptIn && o.status === "ready" && !o.waSent) {
+        window.open(waLink(o), "_blank", "noopener");
+        toast("WhatsApp opened. Tap Send.");
+      }
       W(() =>
         B.upd(
           "orders",
@@ -624,17 +1479,41 @@ document.addEventListener("click", async (e) => {
             : { status: n },
         ),
       );
-  } else if (a === "stock" && m)
+    }
+  } else if (a === "wa") {
+    const o = S.orders.find((x) => x.id === id);
+    if (o && o.waOptIn) {
+      window.open(waLink(o), "_blank", "noopener");
+      toast("WhatsApp opened. Tap Send.");
+      W(() => B.upd("orders", o.id, { waSent: true }));
+    }
+  } else if (a === "paid") {
+    const o = S.orders.find((x) => x.id === id);
+    W(() =>
+      B.upd(
+        "orders",
+        id,
+        o && o.status === "pending"
+          ? { paid: true, status: "new" }
+          : { paid: true },
+      ),
+    ).then(() => toast("Payment marked as received"));
+  } else if (a === "payno") {
+    W(() => B.upd("orders", id, { status: "cancelled" })).then(() =>
+      toast("Order cancelled"),
+    );
+  } else if (a === "stock" && m) {
     W(() => B.set("stock", id, { out: !isOut(m) }));
-  else if (a === "seed")
+  } else if (a === "seed") {
     W(async () => {
       for (const i of ST) await B.set("menu", i.id, i);
-    });
-  else if (a === "del") W(() => B.del("menu", id));
-  else if (a === "add") {
+    }).then(() => toast("Starter menu loaded"));
+  } else if (a === "del") {
+    W(() => B.del("menu", id)).then(() => toast("Item removed"));
+  } else if (a === "add") {
     const n = $("#nn").value.trim(),
       p = Number($("#np").value);
-    if (!n || !(p > 0)) return toast("Enter a name and a price");
+    if (!n || !(p > 0)) return toast("Enter a valid item name and price");
     const k = "m" + Date.now();
     W(() =>
       B.set("menu", k, {
@@ -642,11 +1521,89 @@ document.addEventListener("click", async (e) => {
         price: p,
         cat: $("#nc").value,
         e: $("#ne").value || "🍽️",
-        desc: "House special",
+        desc: "House special crafted fresh to order",
       }),
-    ).then(() => toast("Item added"));
+    ).then(() => {
+      $("#nn").value = "";
+      $("#np").value = "";
+      $("#ne").value = "";
+      toast("Item added");
+    });
+  } else if (a === "hours") {
+    const o = $("#hopen").value,
+      c = $("#hclose").value,
+      mode = $("#hmode").value;
+    if (mode === "auto" && (!o || !c)) return toast("Please set both times");
+    W(() => B.set("settings", "hours", { open: o, close: c, mode })).then(() =>
+      toast("Café hours saved"),
+    );
+  } else if (a === "otab") {
+    S.ownerTab = t.dataset.v;
+    render();
+  } else if (a === "ofilter") {
+    S.orderFilter = t.dataset.v;
+    render();
+  } else if (a === "mcat") {
+    S.menuCat = t.dataset.v;
+    render();
+  } else if (a === "unlock") {
+    const r = route(),
+      k = "cafe_auth_" + r,
+      v = $("#pin").value;
+    if (FB) {
+      FB.U.signInWithEmailAndPassword(
+        FB.auth,
+        (window.STAFF_EMAILS || {})[r] || "",
+        v,
+      ).catch(() => {
+        toast("Wrong password");
+        $("#pin").value = "";
+      });
+    } else if (v === PINS[r]) {
+      ss.set(k, "1");
+      render();
+    } else {
+      toast("Wrong PIN");
+      $("#pin").value = "";
+    }
+  } else if (a === "lock") {
+    const r = route(),
+      k = "cafe_auth_" + r;
+    if (FB) FB.U.signOut(FB.auth);
+    else {
+      ss.set(k, "");
+      render();
+    }
   }
 });
+
+/* Live Search Inputs (update list container directly to keep cursor focus) */
+document.addEventListener("input", (e) => {
+  if (e.target.id === "msearch") {
+    S.search = e.target.value;
+    const g = $("#cust-grid");
+    if (g) g.innerHTML = menuGridHtml();
+  } else if (e.target.id === "osearch") {
+    S.orderSearch = e.target.value;
+    const b = $("#owner-orders-body");
+    if (b) b.innerHTML = ownerOrdersTableHtml();
+  } else if (e.target.id === "stocksearch") {
+    S.stockSearch = e.target.value;
+    const g = $("#chef-stock-grid");
+    if (g) g.innerHTML = stockGridHtml();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "pin") {
+    const btn = $("[data-act=unlock]");
+    if (btn) btn.click();
+  } else if (e.key === "Escape") {
+    const m = $("#modal");
+    if (m && m.classList.contains("open")) m.classList.remove("open");
+  }
+});
+
 document.addEventListener("change", (e) => {
   const t = e.target,
     f = t.dataset.f;
@@ -660,11 +1617,14 @@ document.addEventListener("change", (e) => {
     render();
   });
 });
-/* boot */
-/* Firebase (used when firebase-config.js has your config) */
+
+/* ==========================================================================
+   FIREBASE & BOOTSTRAP
+   ========================================================================== */
 let FB = null,
   unOrd = null,
   lastSt = null;
+
 async function initFB(cfg) {
   const u = "https://www.gstatic.com/firebasejs/10.12.2/",
     [A, F, U] = await Promise.all([
@@ -696,7 +1656,7 @@ async function initFB(cfg) {
     del: (c, id) => F.deleteDoc(F.doc(db, c, id)),
   };
 }
-/* alerts: beep + vibration + toast, and a system notification when the tab is in the background */
+
 function notify(title, body, tag) {
   ping();
   toast(title);
@@ -706,7 +1666,8 @@ function notify(title, body, tag) {
   if (
     !document.hidden ||
     !window.Notification ||
-    Notification.permission !== "granted"
+    Notification.permission !== "granted" ||
+    S.soundMuted
   )
     return;
   const o = { body, tag: tag || "cafe", data: { url: location.pathname } },
@@ -715,13 +1676,14 @@ function notify(title, body, tag) {
         new Notification(title, o);
       } catch (e) {}
     };
-  if (navigator.serviceWorker && navigator.serviceWorker.getRegistration)
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
     navigator.serviceWorker
       .getRegistration()
       .then((r) => (r ? r.showNotification(title, o) : fb()))
       .catch(fb);
-  else fb();
+  } else fb();
 }
+
 function trackMine(l) {
   if (route() !== "customer") return;
   const m = l.find((o) => o.id === S.mine);
@@ -730,28 +1692,17 @@ function trackMine(l) {
     return;
   }
   if (lastSt && lastSt !== m.status) {
-    const n = "#" + m.id.slice(-4);
+    const n = "#" + m.id.slice(-4).toUpperCase();
     if (m.status === "ready")
-      notify(
-        "Your order is ready! ☕",
-        "Order " + n + " is on its way to your table.",
-        m.id,
-      );
+      notify("Your order is ready!", "Order " + n + " is on its way to Table " + m.table + ".", m.id);
     else if (m.status === "new" && lastSt === "pending")
-      notify(
-        "Payment confirmed ✓",
-        "Order " + n + " is now with the kitchen.",
-        m.id,
-      );
+      notify("Payment confirmed", "Order " + n + " is now with the kitchen.", m.id);
     else if (m.status === "cancelled")
       notify("Payment not confirmed", "Please check with the counter.", m.id);
   }
   lastSt = m.status;
 }
-const notifBtn = () =>
-  window.Notification && Notification.permission === "default"
-    ? '<button class="ghost" data-act="notif" style="margin:10px 0">🔔 Turn on notifications</button>'
-    : "";
+
 function startOrders() {
   if (unOrd) {
     unOrd();
@@ -776,8 +1727,8 @@ function startOrders() {
       const want = { chef: "new", owner: "pending" }[route()];
       if (seen && want && l.some((o) => !seen.has(o.id) && o.status === want)) {
         notify(
-          want === "pending" ? "UPI payment to confirm" : "New order!",
-          "Open the app to see the details.",
+          want === "pending" ? "UPI payment to confirm" : "New kitchen order!",
+          "Tap to view ticket details.",
           "new-order",
         );
       }
@@ -789,8 +1740,12 @@ function startOrders() {
     live && !staff ? S.mine : undefined,
   );
 }
+
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js").catch(() => {});
+
+applyTheme(ls.get("cafe_theme_" + route()) || (route() === "chef" ? "dark" : "light"));
+
 (async () => {
   if (window.FIREBASE_CONFIG) {
     try {
@@ -811,7 +1766,11 @@ if ("serviceWorker" in navigator)
     } catch (e) {}
     B = db ? remote(db) : local();
   }
-  $("#mode").textContent = B.mode === "live" ? "● Live orders" : "● Demo mode";
+  const mp = $("#mode");
+  if (mp) {
+    mp.className = "mode-pill " + (B.mode === "live" ? "live" : "demo");
+    mp.innerHTML = `<span class="mode-dot"></span><span>${B.mode === "live" ? "Live" : "Demo"}</span>`;
+  }
   B.sub("menu", (l) => {
     S.menu = l;
     render();
@@ -830,7 +1789,16 @@ if ("serviceWorker" in navigator)
       render();
     });
   else startOrders();
+
   addEventListener("hashchange", render);
+
+  /* Tick Chef KDS clock every second without clobbering DOM */
+  setInterval(() => {
+    const ck = $("#kds-clock");
+    if (ck) ck.textContent = istClockText();
+  }, 1000);
+
+  /* Refresh elapsed timers / open-closed state periodically */
   setInterval(() => {
     if (route() === "chef") render();
     else if (route() === "customer") {
@@ -842,104 +1810,3 @@ if ("serviceWorker" in navigator)
     }
   }, 30000);
 })();
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act]");
-  if (!t) return;
-  const k = "cafe_auth_" + route(),
-    r = route();
-  if (t.dataset.act === "unlock") {
-    const v = $("#pin").value;
-    if (FB)
-      FB.U.signInWithEmailAndPassword(
-        FB.auth,
-        (window.STAFF_EMAILS || {})[r] || "",
-        v,
-      ).catch(() => {
-        toast("Wrong password");
-        $("#pin").value = "";
-      });
-    else if (v === PINS[r]) {
-      ss.set(k, "1");
-      render();
-    } else {
-      toast("Wrong PIN");
-      $("#pin").value = "";
-    }
-  } else if (t.dataset.act === "lock") {
-    if (FB) FB.U.signOut(FB.auth);
-    else {
-      ss.set(k, "");
-      render();
-    }
-  }
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.target.id === "pin")
-    $("[data-act=unlock]").click();
-});
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act]");
-  if (!t) return;
-  if (t.dataset.act === "receipt") {
-    const o = S.orders.find((x) => x.id === S.mine);
-    if (o) receipt(o);
-  } else if (t.dataset.act === "print") window.print();
-});
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act=paid]");
-  if (t)
-    W(() => {
-      const o = S.orders.find((x) => x.id === t.dataset.id);
-      return B.upd(
-        "orders",
-        t.dataset.id,
-        o && o.status === "pending"
-          ? { paid: true, status: "new" }
-          : { paid: true },
-      );
-    }).then(() => toast("Payment marked as received"));
-});
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act=payno]");
-  if (t)
-    W(() => B.upd("orders", t.dataset.id, { status: "cancelled" })).then(() =>
-      toast("Order cancelled"),
-    );
-});
-document.addEventListener("click", (e) => {
-  try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-    if (AC.state === "suspended") AC.resume();
-  } catch (x) {}
-  if (!e.target.closest("[data-act=notif]")) return;
-  if (!window.Notification)
-    return toast("Notifications are not supported on this device");
-  Notification.requestPermission().then((p) => {
-    render();
-    toast(
-      p === "granted"
-        ? "Notifications are on 🔔"
-        : "Notifications are blocked in your browser settings",
-    );
-  });
-});
-document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act=wa],[data-act=adv]");
-  if (!t) return;
-  const o = S.orders.find((x) => x.id === t.dataset.id);
-  if (!o || !o.waOptIn) return;
-  if (t.dataset.act === "adv" && !(o.status === "ready" && !o.waSent)) return;
-  window.open(waLink(o), "_blank", "noopener");
-  toast("WhatsApp opened. Tap Send.");
-  W(() => B.upd("orders", o.id, { waSent: true }));
-});
-document.addEventListener("click", (e) => {
-  if (!e.target.closest("[data-act=hours]")) return;
-  const o = $("#hopen").value,
-    c = $("#hclose").value,
-    m = $("#hmode").value;
-  if (m === "auto" && (!o || !c)) return toast("Please set both times");
-  W(() => B.set("settings", "hours", { open: o, close: c, mode: m })).then(() =>
-    toast("Café hours saved"),
-  );
-});
