@@ -1699,23 +1699,27 @@ const authed = () => {
   if (FB) {
     const u = FB.auth.currentUser,
       E = window.STAFF_EMAILS || {};
-    return !!u && u.emailVerified === true && (u.email === E[r] || u.email === E.owner);
+    return !!u && (u.email === E[r] || u.email === E.owner);
   }
   return (
     ss.get("cafe_auth_" + r) === "1" ||
     (r === "chef" && ss.get("cafe_auth_owner") === "1")
   );
 };
-const vLock = () => `<div class="lock-shell">
+const vLock = () => {
+  const r = route();
+  const staffEmail = (window.STAFF_EMAILS || {})[r] || "";
+  return `<div class="lock-shell">
   <div class="lock-card">
     <div class="lock-emblem">${IC.lock}</div>
-    <h1>${route() === "chef" ? "Kitchen Display" : "Owner Dashboard"}</h1>
-    <p>${FB ? "Sign in with your staff password to access live orders." : "Enter your staff PIN to continue."}</p>
+    <h1>${r === "chef" ? "Kitchen Display" : "Owner Dashboard"}</h1>
+    <p>${FB ? `Sign in as <strong>${esc(staffEmail)}</strong> to access live orders.` : "Enter your staff PIN to continue."}</p>
     <input id="pin" type="password" ${FB ? "" : 'inputmode="numeric"'} maxlength="64" placeholder="${FB ? "Password" : "••••"}" autocomplete="current-password" />
     <button type="button" style="width:100%;padding:12px" data-act="unlock">Unlock workspace</button>
     <a class="lock-back" href="index.html">← Back to Brew &amp; Bite Portal</a>
   </div>
 </div>`;
+};
 
 /* Render Orchestrator */
 function render() {
@@ -2541,21 +2545,26 @@ document.addEventListener("click", async (e) => {
     const r = route(),
       k = "cafe_auth_" + r,
       v = $("#pin").value;
+    if (!v) return toast(FB ? "Enter your password" : "Enter your PIN");
     if (FB) {
-      FB.U.signInWithEmailAndPassword(
-        FB.auth,
-        (window.STAFF_EMAILS || {})[r] || "",
-        v,
-      )
-        .then((cred) => {
-          if (cred && cred.user && !cred.user.emailVerified) {
-            toast("Staff email is not verified yet in Firebase Authentication.");
-          }
-        })
-        .catch(() => {
-          toast("Wrong password");
-          $("#pin").value = "";
-        });
+      const email = (window.STAFF_EMAILS || {})[r] || "";
+      FB.U.signInWithEmailAndPassword(FB.auth, email, v).catch((err) => {
+        const code = (err && err.code) || "";
+        const msg =
+          code === "auth/user-not-found"
+            ? `No account for ${email} in Firebase Auth.`
+            : code === "auth/operation-not-allowed"
+              ? "Enable Email/Password in Firebase Auth."
+              : code === "auth/too-many-requests"
+                ? "Too many attempts — wait a minute and try again."
+                : code === "auth/unauthorized-domain"
+                  ? "Add this site domain in Firebase Auth settings."
+                  : code === "auth/wrong-password" || code === "auth/invalid-credential"
+                    ? `Wrong password for ${email}`
+                    : "Sign-in failed (" + (code || "unknown error") + ")";
+        toast(msg);
+        $("#pin").value = "";
+      });
     } else if (v === PINS[r]) {
       ss.set(k, "1");
       render();
