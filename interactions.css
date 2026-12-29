@@ -1,0 +1,873 @@
+/* ==========================================================================
+   Brew & Bite Café — Reusable UI Micro-Interactions
+   Uses existing cafe.css color tokens & typography across Light, Dark & KDS.
+   Respects prefers-reduced-motion & keeps keyboard focus indicators intact.
+   ========================================================================== */
+
+:root {
+  --ix-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+  --ix-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ix-heart-color: color-mix(in srgb, var(--bad) 74%, var(--acc));
+}
+
+/* --------------------------------------------------------------------------
+   1. Search Expand (button morphs smoothly into expandable input bar)
+   -------------------------------------------------------------------------- */
+.ix-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  transition:
+    width 0.36s var(--ix-spring),
+    border-color 0.2s var(--ease),
+    box-shadow 0.22s var(--ease),
+    background 0.2s var(--ease);
+}
+.ix-search:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm);
+}
+.ix-search.is-open {
+  width: 248px;
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--acc-soft), var(--shadow-sm);
+}
+.ix-search-btn {
+  position: relative;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  box-shadow: none;
+  cursor: pointer;
+}
+.ix-search-btn:hover:not(:disabled) {
+  background: transparent;
+  color: var(--acc);
+}
+.ix-search-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.ix-search-btn svg {
+  position: static;
+  transform: none;
+  pointer-events: none;
+  transition: color 0.2s var(--ease), transform 0.28s var(--ix-spring);
+}
+.ix-search.is-open .ix-search-btn svg {
+  color: var(--acc);
+  transform: scale(0.94);
+}
+.ix-search input.ix-search-input,
+.ix-search input[type="search"] {
+  flex: 0 0 0px;
+  min-width: 0;
+  width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: 500 13.5px/1.2 var(--font-sans);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(6px);
+  transition: opacity 0.2s var(--ease), transform 0.28s var(--ease);
+}
+.ix-search input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+.ix-search.is-open input.ix-search-input,
+.ix-search.is-open input[type="search"] {
+  flex: 1 1 auto;
+  width: auto;
+  padding: 0 32px 0 0;
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+.ix-search-clear {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%) scale(0.75);
+  z-index: 3;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--bg-elev);
+  color: var(--mut);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s var(--ease), transform 0.22s var(--ix-spring), background 0.16s var(--ease), color 0.16s var(--ease);
+}
+.ix-search-clear:hover:not(:disabled) {
+  background: var(--line);
+  color: var(--ink);
+}
+.ix-search.has-value.is-open .ix-search-clear {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(-50%) scale(1);
+}
+/* Keep toolbar single-line with smooth overlay expansion on compact phones */
+.menu-toolbar {
+  position: relative;
+}
+@media (max-width: 720px) {
+  .menu-toolbar {
+    flex-wrap: nowrap;
+  }
+  .menu-toolbar .ix-search.is-open {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 100%;
+    z-index: 12;
+  }
+  .menu-toolbar .ix-search-slot {
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Skeleton Handoff (shimmer placeholders → cross-faded loaded cards)
+   -------------------------------------------------------------------------- */
+@keyframes ixShimmer {
+  0% { background-position: -180% 0; }
+  100% { background-position: 180% 0; }
+}
+.ix-skel-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-xs);
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .ix-skel-card {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .ix-skel-media {
+    width: 122px !important;
+    aspect-ratio: auto !important;
+    min-height: 128px;
+    flex-shrink: 0;
+  }
+}
+.ix-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--bg-elev) 0%,
+    var(--bg-elev) 36%,
+    color-mix(in srgb, var(--surface) 78%, var(--bg-elev)) 50%,
+    var(--bg-elev) 64%,
+    var(--bg-elev) 100%
+  );
+  background-size: 220% 100%;
+  animation: ixShimmer 1.35s linear infinite;
+}
+.ix-skel-media {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+}
+.ix-skel-body {
+  padding: 15px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+.ix-skel-line {
+  height: 12px;
+  border-radius: 99px;
+}
+.ix-skel-line.title { height: 17px; width: 66%; }
+.ix-skel-line.sub { width: 92%; }
+.ix-skel-line.sub2 { width: 58%; }
+.ix-skel-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 6px;
+}
+.ix-skel-price { width: 54px; height: 18px; border-radius: 99px; }
+.ix-skel-btn { width: 72px; height: 32px; border-radius: var(--r-pill); }
+
+.ix-skel-exit {
+  opacity: 0 !important;
+  transform: scale(0.985) !important;
+  transition: opacity 0.22s var(--ease), transform 0.22s var(--ease) !important;
+}
+@keyframes ixCardHandoff {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.item-card.ix-handoff-in {
+  animation: ixCardHandoff 0.36s var(--ix-ease-out) both;
+  animation-delay: var(--ix-delay, 0ms);
+}
+
+/* --------------------------------------------------------------------------
+   3. Tab Pill Glide (active indicator with lead-edge / lag-edge spring)
+   -------------------------------------------------------------------------- */
+.ix-tabs-host {
+  position: relative;
+  isolation: isolate;
+}
+.ix-tab-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 0;
+  width: 0;
+  border-radius: var(--r-pill);
+  background: var(--espresso);
+  box-shadow: var(--shadow-xs);
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  will-change: left, width, top, height, opacity;
+}
+body[data-role="chef"]:not([data-theme="light"]) .ix-tab-pill,
+:root[data-theme="dark"] .ix-tab-pill {
+  background: var(--acc);
+}
+.ix-tabs-host.is-pill-ready > [role="tab"],
+.ix-tabs-host.is-pill-ready > .chip,
+.ix-tabs-host.is-pill-ready > button {
+  position: relative;
+  z-index: 1;
+}
+.ix-tabs-host.is-pill-ready > .chip.on,
+.ix-tabs-host.is-pill-ready > button.on,
+.ix-tabs-host.is-pill-ready > [role="tab"][aria-selected="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+.ix-tabs-host.is-pill-ready > .chip.on:hover,
+.ix-tabs-host.is-pill-ready > button.on:hover {
+  background: transparent !important;
+}
+/* Origin-menu compact size segmented control pill uses accent soft */
+.ix-size-seg {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: 100%;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.ix-size-seg .ix-tab-pill {
+  background: var(--surface);
+  border: 1px solid var(--acc);
+  border-radius: calc(var(--r-md) - 3px);
+  box-shadow: 0 2px 8px rgba(36, 23, 16, 0.08);
+}
+:root[data-theme="dark"] .ix-size-seg .ix-tab-pill {
+  background: var(--acc-soft);
+  border-color: var(--acc);
+}
+.ix-size-seg > button {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  border: 0;
+  color: var(--mut);
+  padding: 8px 10px;
+  border-radius: calc(var(--r-md) - 3px);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ix-size-seg > button small {
+  font-size: 11px;
+  opacity: 0.78;
+  font-weight: 600;
+}
+.ix-size-seg > button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+.ix-size-seg > button.on {
+  color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   4. Toggle Squash (squash-and-stretch spring physics on pill/circle toggles)
+   -------------------------------------------------------------------------- */
+.ix-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
+  flex-shrink: 0;
+  vertical-align: middle;
+  transition: background 0.22s var(--ease);
+}
+.ix-switch.is-on {
+  background: var(--acc);
+}
+.ix-switch.is-ok.is-on {
+  background: var(--ok);
+}
+.ix-switch.is-bad.is-off {
+  background: var(--bad);
+}
+.ix-switch-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+  transform: translateX(0);
+  transform-origin: center;
+  transition: transform 0.28s var(--ix-spring);
+  will-change: transform;
+}
+:root[data-theme="dark"] .ix-switch-thumb,
+body[data-role="chef"]:not([data-theme="light"]) .ix-switch-thumb {
+  background: #fffaf5;
+}
+.ix-switch.is-on .ix-switch-thumb {
+  transform: translateX(16px);
+}
+/* Stock mini-switch variant on Chef KDS chips */
+.ix-switch.sm {
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+}
+.ix-switch.sm .ix-switch-thumb {
+  width: 13px;
+  height: 13px;
+}
+.ix-switch.sm.is-on .ix-switch-thumb {
+  transform: translateX(13px);
+}
+
+/* Add-on row using Toggle Squash */
+.ix-addon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease);
+}
+.ix-addon-row:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: var(--line-strong);
+}
+.ix-addon-row.is-on {
+  background: var(--acc-soft);
+  border-color: var(--acc);
+}
+.ix-addon-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ix-addon-meta small {
+  color: var(--mut);
+  font-weight: 600;
+  font-size: 11.5px;
+}
+
+/* --------------------------------------------------------------------------
+   5. Origin-Aware Menu (anchored to exact click origin)
+   -------------------------------------------------------------------------- */
+.ix-origin-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(20, 14, 10, 0.22);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.ix-origin-layer.is-open {
+  opacity: 1;
+}
+.ix-origin-menu {
+  position: fixed;
+  z-index: 81;
+  width: min(304px, calc(100vw - 24px));
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+  padding: 13px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  transform-origin: var(--ix-ox, 50%) var(--ix-oy, 0%);
+  transform: scale(0.84);
+  opacity: 0;
+  transition:
+    transform 0.28s var(--ix-spring),
+    opacity 0.18s var(--ease);
+}
+.ix-origin-menu.is-open {
+  transform: scale(1);
+  opacity: 1;
+}
+.ix-origin-menu.is-closing {
+  transform: scale(0.88);
+  opacity: 0;
+  transition: transform 0.15s ease-in, opacity 0.14s ease-in;
+}
+.ix-origin-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.ix-origin-head h3 {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ix-origin-head p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--mut);
+}
+.ix-origin-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mut);
+  margin: 10px 0 6px;
+}
+.ix-origin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ix-origin-cta {
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px 14px;
+  font-size: 14px;
+  border-radius: var(--r-md);
+}
+
+/* --------------------------------------------------------------------------
+   6. Magnetic Button (pointer-proximity pull; stronger offset on label)
+   Uses independent CSS `translate` so transform (e.g. cart-dock center) stays safe.
+   -------------------------------------------------------------------------- */
+.ix-mag {
+  translate: var(--ix-mx, 0px) var(--ix-my, 0px);
+  transition:
+    translate 0.34s var(--ix-spring),
+    transform 0.14s var(--ease),
+    background 0.18s var(--ease),
+    border-color 0.18s var(--ease),
+    box-shadow 0.18s var(--ease),
+    opacity 0.18s var(--ease);
+  will-change: translate;
+}
+.ix-mag.is-tracking {
+  transition:
+    translate 0.08s linear,
+    transform 0.14s var(--ease),
+    background 0.18s var(--ease),
+    border-color 0.18s var(--ease),
+    box-shadow 0.18s var(--ease);
+}
+.ix-mag-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  translate: var(--ix-tx, 0px) var(--ix-ty, 0px);
+  transition: translate 0.38s var(--ix-spring);
+  pointer-events: none;
+  will-change: translate;
+}
+.portal-card .portal-title.ix-mag-label {
+  justify-content: flex-start;
+  align-self: flex-start;
+}
+.ix-mag.is-tracking .ix-mag-label {
+  transition: translate 0.08s linear;
+}
+@media (hover: none), (pointer: coarse) {
+  .ix-mag,
+  .ix-mag-label {
+    translate: 0 0 !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. Button to Progress (inline progress bar → confirmed / reset state)
+   -------------------------------------------------------------------------- */
+.ix-prog-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    background 0.25s var(--ease),
+    border-color 0.25s var(--ease),
+    border-radius 0.28s var(--ix-spring),
+    transform 0.24s var(--ix-spring),
+    width 0.28s var(--ease),
+    color 0.2s var(--ease);
+}
+.ix-prog-bar {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--acc-hover);
+  transform-origin: left center;
+  transform: scaleX(var(--ix-prog, 0));
+  opacity: 0;
+  transition: transform 0.28s var(--ix-ease-out), opacity 0.18s var(--ease);
+  pointer-events: none;
+}
+.ix-prog-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.ix-prog-btn.is-loading {
+  background: color-mix(in srgb, var(--acc) 32%, var(--espresso));
+  color: #fffaf5;
+  border-radius: var(--r-pill);
+  opacity: 1 !important;
+  cursor: progress;
+}
+.ix-prog-btn.is-loading .ix-prog-bar {
+  opacity: 1;
+  background: linear-gradient(90deg, var(--acc), var(--acc-hover));
+}
+.ix-prog-btn.is-done {
+  background: var(--ok) !important;
+  color: #fff !important;
+  border-radius: var(--r-pill);
+  opacity: 1 !important;
+  animation: ixProgPop 0.34s var(--ix-spring);
+}
+.ix-prog-btn.is-done .ix-prog-bar {
+  opacity: 0;
+}
+.ix-prog-btn.is-error {
+  background: var(--bad) !important;
+  color: #fff !important;
+  border-radius: var(--r-pill);
+  opacity: 1 !important;
+}
+@keyframes ixProgPop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+
+/* --------------------------------------------------------------------------
+   8. Velocity Tilt (drag/swipe tilt angle + spring damping tied to velocity)
+   -------------------------------------------------------------------------- */
+.ix-tilt {
+  position: relative;
+  touch-action: pan-y;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.ix-tilt.is-dragging {
+  z-index: 5;
+  box-shadow: var(--shadow-lg) !important;
+  cursor: grabbing;
+  user-select: none;
+}
+.ix-tilt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--ix-glare-op, 0);
+  background: radial-gradient(
+    260px circle at var(--ix-gx, 50%) var(--ix-gy, 50%),
+    rgba(255, 250, 240, 0.16),
+    transparent 65%
+  );
+  transition: opacity 0.22s var(--ease);
+}
+body[data-role="chef"]:not([data-theme="light"]) .ix-tilt::after,
+:root[data-theme="dark"] .ix-tilt::after {
+  background: radial-gradient(
+    280px circle at var(--ix-gx, 50%) var(--ix-gy, 50%),
+    rgba(255, 224, 185, 0.12),
+    transparent 65%
+  );
+}
+
+/* --------------------------------------------------------------------------
+   9. Hold to Confirm (1.2s radial or linear fill; smooth early-release drain)
+   -------------------------------------------------------------------------- */
+.ix-hold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ix-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: left center;
+  transform: scaleX(var(--ix-hp, 0));
+  background: color-mix(in srgb, var(--bad) 22%, transparent);
+}
+.ix-hold[data-hold-tone="ok"] .ix-hold-fill {
+  background: color-mix(in srgb, #fff 26%, transparent);
+}
+.ix-hold[data-hold-tone="bad"] {
+  border-color: color-mix(in srgb, var(--bad) 36%, var(--line));
+  color: var(--bad);
+}
+.ix-hold.is-holding {
+  transform: scale(0.975);
+}
+.ix-hold-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.ix-hold-sub {
+  font-size: 11px;
+  opacity: 0.78;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.ix-hold.is-confirmed {
+  animation: ixProgPop 0.28s var(--ix-spring);
+}
+/* Radial SVG ring mode for compact icon buttons */
+.ix-hold[data-hold-style="radial"] {
+  overflow: visible;
+  width: 34px;
+  height: 34px;
+  padding: 0 !important;
+  border-radius: var(--r-pill) !important;
+  flex-shrink: 0;
+}
+.ix-hold-ring {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  pointer-events: none;
+  transform: rotate(-90deg);
+  opacity: 0;
+  transition: opacity 0.14s var(--ease);
+}
+.ix-hold.is-holding .ix-hold-ring,
+.ix-hold.is-draining .ix-hold-ring {
+  opacity: 1;
+}
+.ix-hold-ring circle.track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--bad) 18%, transparent);
+  stroke-width: 2.5;
+}
+.ix-hold-ring circle.prog {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc(100 - var(--ix-hp, 0) * 100);
+}
+.ix-hold[data-hold-tone="ok"] .ix-hold-ring circle.prog {
+  stroke: var(--ok);
+}
+
+/* --------------------------------------------------------------------------
+   10. Liquid Heart (rising liquid fill, subtle slosh/wave mask, damped settle)
+   -------------------------------------------------------------------------- */
+.ix-heart {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--mut);
+  box-shadow: var(--shadow-xs);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color 0.22s var(--ease), background 0.22s var(--ease), color 0.22s var(--ease);
+}
+.ix-heart:hover:not(:disabled) {
+  background: var(--bg-elev);
+  border-color: var(--line-strong);
+  color: var(--ix-heart-color);
+}
+.ix-heart.is-liked {
+  background: color-mix(in srgb, var(--ix-heart-color) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--ix-heart-color) 38%, var(--line));
+  color: var(--ix-heart-color);
+}
+.ix-heart svg {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+  pointer-events: none;
+}
+.ix-heart .ix-heart-outline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+}
+.ix-heart .ix-liquid-group {
+  transform: translateY(25px);
+  transition: transform 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ix-heart.is-liked .ix-liquid-group {
+  transform: translateY(-2px);
+}
+.ix-heart .ix-wave-back {
+  fill: color-mix(in srgb, var(--ix-heart-color) 62%, var(--surface));
+}
+.ix-heart .ix-wave-front {
+  fill: var(--ix-heart-color);
+}
+@keyframes ixHeartSlosh {
+  0%   { transform: translateX(0); }
+  22%  { transform: translateX(-11px); }
+  45%  { transform: translateX(-4px); }
+  68%  { transform: translateX(-9px); }
+  85%  { transform: translateX(-6px); }
+  100% { transform: translateX(-8px); }
+}
+@keyframes ixHeartSloshBack {
+  0%   { transform: translateX(-8px); }
+  28%  { transform: translateX(0); }
+  56%  { transform: translateX(-7px); }
+  80%  { transform: translateX(-2px); }
+  100% { transform: translateX(-4px); }
+}
+@keyframes ixHeartPop {
+  0%   { transform: scale(1); }
+  24%  { transform: scale(0.84); }
+  52%  { transform: scale(1.22); }
+  74%  { transform: scale(0.95); }
+  88%  { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+.ix-heart.is-animating svg {
+  animation: ixHeartPop 0.56s var(--ease);
+}
+.ix-heart.is-animating.is-liked .ix-wave-front {
+  animation: ixHeartSlosh 0.9s ease-out both;
+}
+.ix-heart.is-animating.is-liked .ix-wave-back {
+  animation: ixHeartSloshBack 0.95s ease-out both;
+}
+
+/* --------------------------------------------------------------------------
+   Reduced Motion Safeguards (explicit override on top of cafe.css)
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .ix-shimmer,
+  .item-card.ix-handoff-in,
+  .ix-heart.is-animating svg,
+  .ix-heart.is-animating .ix-wave-front,
+  .ix-heart.is-animating .ix-wave-back,
+  .ix-prog-btn.is-done,
+  .ix-hold.is-confirmed {
+    animation: none !important;
+  }
+  .ix-search,
+  .ix-search input,
+  .ix-search-clear,
+  .ix-switch-thumb,
+  .ix-origin-menu,
+  .ix-origin-layer,
+  .ix-mag,
+  .ix-mag-label,
+  .ix-heart .ix-liquid-group,
+  .ix-prog-bar {
+    transition-duration: 0.01ms !important;
+  }
+  .ix-tilt {
+    transform: none !important;
+  }
+  .ix-tilt::after {
+    display: none !important;
+  }
+  .ix-mag,
+  .ix-mag-label {
+    translate: 0 0 !important;
+  }
+}
