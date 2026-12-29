@@ -204,6 +204,7 @@ const S = {
   stockSearch: "",
   cashRecv: "",
   soundMuted: ls.get("cafe_muted") === "1",
+  menuReady: false,
 };
 const readMineIds = () => {
   try {
@@ -721,7 +722,7 @@ function runningTabCard(tab) {
             ? `Waiting for our counter to confirm.`
             : `We received your order and queued it for our kitchen.`;
 
-  return `<section class="track-card ${isReady ? "is-ready" : ""}" aria-live="polite">
+  return `<section class="track-card ix-tilt ${isReady ? "is-ready" : ""}" aria-live="polite">
     <div class="track-head">
       <div class="track-title">
         <b>Table ${esc(tab.table)} · Open Tab</b>
@@ -805,7 +806,8 @@ function menuCard(i) {
       ? `<span class="sold-label">Sold out</span>`
       : q
         ? `<div class="qty"><button type="button" aria-label="Decrease quantity" data-act="dec" data-id="${i.id}">−</button><b>${q}</b><button type="button" aria-label="Increase quantity" data-act="inc" data-id="${i.id}">+</button></div>`
-        : `<button type="button" class="sm" data-act="inc" data-id="${i.id}">Add +</button>`;
+        : `<button type="button" class="sm ix-mag" data-mag-pull="3.5" data-act="inc" data-id="${i.id}">Add +</button>`;
+  const heart = window.CafeIX ? CafeIX.LiquidHeart.markup(i.id, i.name) : "";
   return `<article class="item-card ${out ? "is-out" : ""}">
     <div class="item-media">
       ${media}
@@ -816,12 +818,13 @@ function menuCard(i) {
     <div class="item-body">
       <div class="item-head">
         <h3><span class="veg-mark" title="Vegetarian"></span>${esc(i.name)}</h3>
+        ${heart}
       </div>
       <p class="item-desc">${esc(i.desc || "House special crafted fresh to order.")}</p>
       <div class="item-foot">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span class="price">${inr(i.price)}</span>
-          ${hasOpts && !out && !cl ? `<button type="button" class="cust-link-btn" data-act="customize" data-id="${i.id}">+ Customize</button>` : ""}
+          ${hasOpts && !out && !cl ? `<button type="button" class="cust-link-btn" data-act="customize" data-id="${i.id}" aria-haspopup="dialog" aria-expanded="false">+ Customize</button>` : ""}
         </div>
         ${cta}
       </div>
@@ -841,7 +844,7 @@ function combosSectionHtml() {
         const key = "combo_" + c.id;
         const q = S.cart[key] || 0;
         const anyOut = c.itemIds.some((id) => S.stock[id] && S.stock[id].out);
-        return `<article class="combo-card">
+        return `<article class="combo-card ix-tilt">
           <div class="combo-top">
             <span class="tag" style="font-size:10.5px;background:var(--surface)">COMBO</span>
             <span class="combo-save">Save ${inr(c.mrp - c.price)}</span>
@@ -855,7 +858,7 @@ function combosSectionHtml() {
                 ? `<span class="sold-label">Unavailable</span>`
                 : q
                   ? `<div class="qty"><button type="button" data-act="dec" data-id="${key}">−</button><b>${q}</b><button type="button" data-act="inc" data-id="${key}">+</button></div>`
-                  : `<button type="button" class="sm" data-act="inc" data-id="${key}">Add Combo +</button>`
+                  : `<button type="button" class="sm ix-mag" data-mag-pull="3.5" data-act="inc" data-id="${key}">Add Combo +</button>`
             }
           </div>
         </article>`;
@@ -865,6 +868,9 @@ function combosSectionHtml() {
 }
 
 function menuGridHtml() {
+  if (!S.menuReady && window.CafeIX) {
+    return CafeIX.SkeletonHandoff.skeletons(6);
+  }
   const items = filteredMenu();
   if (!items.length) {
     return `<div class="empty-state">${IC.search}<b>No matching dishes</b><p>Try a different search term or switch back to All items.</p><button class="ghost sm" data-act="reset-search" style="margin-top:6px">Show all items</button></div>`;
@@ -916,20 +922,28 @@ function vCust() {
   ${combosSectionHtml()}
 
   <div class="menu-toolbar">
-    <div class="chips" role="tablist" aria-label="Menu categories">
+    <div class="chips" role="tablist" aria-label="Menu categories" data-ix-tabs="cust-cats">
       ${CATS.map((c) => `<button type="button" role="tab" aria-selected="${c === S.cat}" class="chip ${c === S.cat ? "on" : ""}" data-act="cat" data-v="${c}">${c} <span class="chip-count">${counts[c] || 0}</span></button>`).join("")}
     </div>
-    <div class="search-wrap">
-      ${IC.search}
-      <input id="msearch" type="search" placeholder="Search coffee, pizza…" value="${esc(S.search)}" aria-label="Search menu items" />
-    </div>
+    ${
+      window.CafeIX
+        ? CafeIX.SearchExpand.markup({
+            id: "msearch",
+            placeholder: "Search coffee, pizza…",
+            value: S.search,
+            ariaLabel: "Search menu items",
+            iconSvg: IC.search,
+            slot: true,
+          })
+        : `<div class="search-wrap">${IC.search}<input id="msearch" type="search" placeholder="Search coffee, pizza…" value="${esc(S.search)}" aria-label="Search menu items" /></div>`
+    }
   </div>
 
   <div class="menu-grid" id="cust-grid">${menuGridHtml()}</div>
 
   ${
     n && open
-      ? `<button type="button" class="cart-dock" data-act="checkout" id="cart-dock">
+      ? `<button type="button" class="cart-dock ix-mag" data-mag-pull="4" data-act="checkout" id="cart-dock">
           <div class="cart-dock-left">
             <span class="cart-count">${n}</span>
             <div>
@@ -957,8 +971,8 @@ function ticketCard(o) {
     ready: "Mark served ✓",
   }[o.status];
   const btnCls =
-    o.status === "ready" ? "ok-btn" : o.status === "preparing" ? "" : "";
-  return `<article class="ticket ${isLate ? "late" : ""}">
+    o.status === "ready" ? "ok-btn ix-mag" : "ix-mag";
+  return `<article class="ticket ix-tilt ${isLate ? "late" : ""}">
     <div class="ticket-head">
       <div>
         <span class="ticket-num">#${esc(o.id.slice(-4).toUpperCase())}</span>
@@ -981,7 +995,7 @@ function ticketCard(o) {
       }</span>
     </div>
     <div class="ticket-actions">
-      ${o.pay === "upi" && !o.paid ? `<button type="button" class="ok-btn" data-act="paid" data-id="${o.id}">${IC.check} Payment received</button>` : ""}
+      ${o.pay === "upi" && !o.paid ? `<button type="button" class="ok-btn ix-mag" data-act="paid" data-id="${o.id}">${IC.check} Payment received</button>` : ""}
       <button type="button" class="${btnCls}" data-act="adv" data-id="${o.id}">${nx}</button>
     </div>
   </article>`;
@@ -996,9 +1010,9 @@ function stockGridHtml() {
     return `<p style="color:var(--mut);font-size:13px;grid-column:1/-1;margin:8px 0">No items match “${esc(q)}”.</p>`;
   return list
     .map(
-      (i) => `<button type="button" class="stock-chip ${isOut(i) ? "is-out" : ""}" data-act="stock" data-id="${i.id}" title="Tap to toggle availability">
+      (i) => `<button type="button" class="stock-chip ${isOut(i) ? "is-out" : ""}" data-act="stock" data-id="${i.id}" role="switch" aria-checked="${!isOut(i)}" title="Tap to toggle availability">
         <span class="stock-name">${esc(i.e || "")} ${esc(i.name)}</span>
-        <span class="stock-dot" aria-label="${isOut(i) ? "Sold out" : "Available"}"></span>
+        ${window.CafeIX ? CafeIX.ToggleSquash.switchHtml(!isOut(i), { sm: true, tone: "ok" }) : `<span class="stock-dot" aria-label="${isOut(i) ? "Sold out" : "Available"}"></span>`}
       </button>`,
     )
     .join("");
@@ -1061,10 +1075,17 @@ function vChef() {
         <h3 style="font-size:19px">Item Availability</h3>
         <p class="panel-sub">Tap any dish to mark it sold out. Changes sync to customer menus instantly. (${menuList().length - soldOutCount} in stock · ${soldOutCount} sold out)</p>
       </div>
-      <div class="search-wrap" style="width:220px">
-        ${IC.search}
-        <input id="stocksearch" type="search" placeholder="Filter menu…" value="${esc(S.stockSearch)}" aria-label="Filter stock items" />
-      </div>
+      ${
+        window.CafeIX
+          ? CafeIX.SearchExpand.markup({
+              id: "stocksearch",
+              placeholder: "Filter menu…",
+              value: S.stockSearch,
+              ariaLabel: "Filter stock items",
+              iconSvg: IC.search,
+            })
+          : `<div class="search-wrap" style="width:220px">${IC.search}<input id="stocksearch" type="search" placeholder="Filter menu…" value="${esc(S.stockSearch)}" aria-label="Filter stock items" /></div>`
+      }
     </div>
     <div class="stock-grid" id="chef-stock-grid">${stockGridHtml()}</div>
   </section>`;
@@ -1101,8 +1122,8 @@ function pendingUpiBox() {
           </div>
           <div style="font-size:13px;color:var(--mut)">${(o.items || []).map((x) => `${x.q}× ${esc(x.n)}`).join(", ")}${o.phone ? ` · ${esc(o.phone)}` : ""}</div>
           <div class="row-wrap" style="margin-top:4px">
-            <button type="button" class="ok-btn" style="flex:1" data-act="paid" data-id="${o.id}">${IC.check} Payment received</button>
-            <button type="button" class="ghost" data-act="payno" data-id="${o.id}">Not received</button>
+            <button type="button" class="ok-btn ix-mag" style="flex:1" data-act="paid" data-id="${o.id}">${IC.check} Payment received</button>
+            <button type="button" class="ghost ix-hold" data-hold="1200" data-hold-style="linear" data-hold-tone="bad" data-hold-label="Hold 1.2s to cancel" data-hold-hint="Press &amp; hold 1.2s to cancel order" data-act="payno" data-id="${o.id}">Not received</button>
           </div>
         </div>`,
       )
@@ -1138,7 +1159,7 @@ function hoursCard() {
           <option value="closed" ${h.mode === "closed" ? "selected" : ""}>Closed now (override)</option>
         </select>
       </div>
-      <button type="button" data-act="hours" style="height:42px">Save hours</button>
+      <button type="button" class="ix-mag" data-act="hours" style="height:42px">Save hours</button>
     </div>
   </section>`;
 }
@@ -1292,13 +1313,23 @@ function ownerOrdersSection(showFullControls = true) {
       </div>
       ${
         showFullControls
-          ? `<div class="row-wrap"><div class="search-wrap" style="width:210px">${IC.search}<input id="osearch" type="search" placeholder="Search #, table, name…" value="${esc(S.orderSearch)}" aria-label="Search orders" /></div><button type="button" class="ghost sm" data-act="export-csv">Export CSV</button></div>`
+          ? `<div class="row-wrap">${
+              window.CafeIX
+                ? CafeIX.SearchExpand.markup({
+                    id: "osearch",
+                    placeholder: "Search #, table, name…",
+                    value: S.orderSearch,
+                    ariaLabel: "Search orders",
+                    iconSvg: IC.search,
+                  })
+                : `<div class="search-wrap" style="width:210px">${IC.search}<input id="osearch" type="search" placeholder="Search #, table, name…" value="${esc(S.orderSearch)}" aria-label="Search orders" /></div>`
+            }<button type="button" class="ghost sm" data-act="export-csv">Export CSV</button></div>`
           : `<button type="button" class="ghost sm" data-act="otab" data-v="orders">View all ${IC.arrowRight}</button>`
       }
     </div>
     ${
       showFullControls
-        ? `<div class="chips" style="margin-top:12px">${filters.map(([k, l]) => `<button type="button" class="chip ${S.orderFilter === k ? "on" : ""}" data-act="ofilter" data-v="${k}">${l}</button>`).join("")}</div>`
+        ? `<div class="chips" style="margin-top:12px" role="tablist" aria-label="Order filter" data-ix-tabs="owner-ofilters">${filters.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.orderFilter === k}" class="chip ${S.orderFilter === k ? "on" : ""}" data-act="ofilter" data-v="${k}">${l}</button>`).join("")}</div>`
         : ""
     }
     <div class="table-wrap">
@@ -1319,12 +1350,12 @@ function ownerMenuSection() {
         <h3>Menu manager</h3>
         <p class="panel-sub">Edit names, prices, categories, or availability. Changes save immediately on blur/change.</p>
       </div>
-      ${S.menu.length ? "" : `<button type="button" data-act="seed">Load starter menu</button>`}
+      ${S.menu.length ? "" : `<button type="button" class="ix-mag" data-act="seed">Load starter menu</button>`}
     </div>
 
     ${
       S.menu.length
-        ? `<div class="chips" style="margin-top:14px">${cats.map((c) => `<button type="button" class="chip ${S.menuCat === c ? "on" : ""}" data-act="mcat" data-v="${c}">${c}</button>`).join("")}</div>
+        ? `<div class="chips" style="margin-top:14px" role="tablist" aria-label="Menu manager categories" data-ix-tabs="owner-mcats">${cats.map((c) => `<button type="button" role="tab" aria-selected="${S.menuCat === c}" class="chip ${S.menuCat === c ? "on" : ""}" data-act="mcat" data-v="${c}">${c}</button>`).join("")}</div>
            <div class="mgr-list">
              ${list
                .map((i) => {
@@ -1338,8 +1369,8 @@ function ownerMenuSection() {
                    <input data-f="name" data-id="${i.id}" value="${esc(i.name)}" aria-label="Item name" />
                    <input type="number" min="0" data-f="price" data-id="${i.id}" value="${i.price}" aria-label="Price in rupees" />
                    <select data-f="cat" data-id="${i.id}" aria-label="Category">${CATS.slice(1).map((c) => `<option ${c === i.cat ? "selected" : ""}>${c}</option>`).join("")}</select>
-                   <button type="button" class="${isOut(i) ? "bad-btn" : "ghost"} sm" data-act="stock" data-id="${i.id}">${isOut(i) ? "Sold out" : "In stock"}</button>
-                   <button type="button" class="ghost sm" data-act="del" data-id="${i.id}" aria-label="Delete ${esc(i.name)}" title="Delete item" style="color:var(--bad)">${IC.trash}</button>
+                   <button type="button" class="${isOut(i) ? "bad-btn" : "ghost"} sm" data-act="stock" data-id="${i.id}" role="switch" aria-checked="${!isOut(i)}" style="gap:8px">${window.CafeIX ? CafeIX.ToggleSquash.switchHtml(!isOut(i), { sm: true, tone: "ok" }) : ""}<span>${isOut(i) ? "Sold out" : "In stock"}</span></button>
+                   <button type="button" class="ghost sm ix-hold" data-hold="1200" data-hold-style="radial" data-hold-tone="bad" data-hold-label="Hold 1.2s to delete" data-hold-hint="Press &amp; hold 1.2s to delete ${esc(i.name)}" data-act="del" data-id="${i.id}" aria-label="Delete ${esc(i.name)}" style="color:var(--bad)">${IC.trash}</button>
                  </div>`;
                })
                .join("")}
@@ -1354,7 +1385,7 @@ function ownerMenuSection() {
         <input id="nn" placeholder="Item name (e.g. Hazelnut Latte)" aria-label="New item name" />
         <input id="np" type="number" min="0" placeholder="₹ Price" aria-label="New item price" />
         <select id="nc" aria-label="New item category">${CATS.slice(1).map((c) => `<option>${c}</option>`).join("")}</select>
-        <button type="button" data-act="add">Add item</button>
+        <button type="button" class="ix-mag" data-act="add">Add item</button>
       </div>
     </div>
   </section>`;
@@ -1422,7 +1453,7 @@ function ownerTableTabsSection() {
     <div class="tab-grid">
       ${tabs
         .map(
-          (tab) => `<article class="tab-card">
+          (tab) => `<article class="tab-card ix-tilt">
             <div class="tab-card-head">
               <div>
                 <div class="tab-title">Table ${esc(tab.table)}</div>
@@ -1461,8 +1492,8 @@ function ownerTableTabsSection() {
             </div>
 
             <div class="tab-actions-3">
-              <button type="button" class="ok-btn" data-act="settle-cash-modal" data-table="${esc(tab.table)}">${IC.wallet} Cash Paid</button>
-              <button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>
+              <button type="button" class="ok-btn ix-mag" data-act="settle-cash-modal" data-table="${esc(tab.table)}">${IC.wallet} Cash Paid</button>
+              <button type="button" class="ix-mag" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Generate QR</button>
               <div class="sm-row">
                 <button type="button" class="ghost sm" data-act="edit-tab" data-table="${esc(tab.table)}">Edit</button>
                 <button type="button" class="ghost sm" data-act="move-tab" data-table="${esc(tab.table)}">Move</button>
@@ -1478,7 +1509,7 @@ function ownerTableTabsSection() {
 
 function ownerRangeToggle() {
   const ranges = [["today", "Today"], ["week", "7 Days"], ["all", "All Time"]];
-  return `<div class="seg-filter" role="tablist" aria-label="Date range">
+  return `<div class="seg-filter" role="tablist" aria-label="Date range" data-ix-tabs="owner-range">
     ${ranges.map(([k, l]) => `<button type="button" role="tab" aria-selected="${S.ownerRange === k}" class="${S.ownerRange === k ? "on" : ""}" data-act="orange" data-v="${k}">${l}</button>`).join("")}
   </div>`;
 }
@@ -1664,7 +1695,7 @@ function vOwner() {
             <h3>Printable Table QR Studio</h3>
             <p class="panel-sub">Generate crisp, print-ready table tents linking directly to each table number (1–20).</p>
           </div>
-          <a href="qr.html" class="btn">${IC.qr} Open QR Studio</a>
+          <a href="qr.html" class="btn ix-mag">${IC.qr} Open QR Studio</a>
         </div>
       </section>
     `;
@@ -1715,7 +1746,7 @@ const vLock = () => {
     <h1>${r === "chef" ? "Kitchen Display" : "Owner Dashboard"}</h1>
     <p>${FB ? `Sign in as <strong>${esc(staffEmail)}</strong> to access live orders.` : "Enter your staff PIN to continue."}</p>
     <input id="pin" type="password" ${FB ? "" : 'inputmode="numeric"'} maxlength="64" placeholder="${FB ? "Password" : "••••"}" autocomplete="current-password" />
-    <button type="button" style="width:100%;padding:12px" data-act="unlock">Unlock workspace</button>
+    <button type="button" class="ix-mag" style="width:100%;padding:12px" data-act="unlock">Unlock workspace</button>
     <a class="lock-back" href="index.html">← Back to Brew &amp; Bite Portal</a>
   </div>
 </div>`;
@@ -1727,12 +1758,14 @@ function render() {
   const a = document.activeElement;
   if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $("#view").contains(a))
     return;
+  if (window.CafeIX) CafeIX.beforeRender();
   const lb = $("#lockbtn");
   if (lb) lb.hidden = !PINS[r] || !authed();
   $("#view").innerHTML = authed()
     ? { customer: vCust, chef: vChef, owner: vOwner }[r]()
     : vLock();
   updateHeaderDecor();
+  if (window.CafeIX) CafeIX.afterRender($("#view"), { animateTabs: true });
 }
 
 /* ==========================================================================
@@ -1843,12 +1876,13 @@ function settleQrModal(tab) {
       }
     </div>
     <div class="tab-actions noprint" style="margin-top:14px">
-      <button type="button" class="ok-btn" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="upi">${IC.check} Online Paid (UPI)</button>
+      <button type="button" class="ok-btn ix-hold" data-hold="1200" data-hold-style="linear" data-hold-tone="ok" data-hold-label="Hold 1.2s to confirm UPI" data-hold-hint="Press &amp; hold 1.2s to confirm Online Paid (UPI)" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="upi">${IC.check} Online Paid (UPI)</button>
       <button type="button" class="ghost" data-act="settle-cash-modal" data-table="${esc(tab.table)}">${IC.wallet} Cash Calculator</button>
       <button type="button" class="ghost sm full" data-act="table-bill" data-table="${esc(tab.table)}">${IC.receipt} View / Print Combined Bill</button>
     </div>
   </div>`;
   $("#modal").classList.add("open");
+  if (window.CafeIX) CafeIX.afterRender($("#modal"), { animateTabs: false });
   if (u && typeof QRCode !== "undefined" && $("#owner-upiqr")) {
     new QRCode($("#owner-upiqr"), {
       text: link,
@@ -1894,10 +1928,11 @@ function cashSettleModal(tab) {
     </div>
     <div class="tab-actions noprint" style="margin-top:16px">
       <button type="button" class="ghost" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Switch to QR</button>
-      <button type="button" class="ok-btn" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="counter">${IC.check} Confirm Cash Paid</button>
+      <button type="button" class="ok-btn ix-hold" data-hold="1200" data-hold-style="linear" data-hold-tone="ok" data-hold-label="Hold 1.2s to confirm cash" data-hold-hint="Press &amp; hold 1.2s to confirm Cash Paid" data-act="confirm-table-pay" data-table="${esc(tab.table)}" data-method="counter">${IC.check} Confirm Cash Paid</button>
     </div>
   </div>`;
   $("#modal").classList.add("open");
+  if (window.CafeIX) CafeIX.afterRender($("#modal"), { animateTabs: false });
 }
 
 /* Move Table Modal (1–20) */
@@ -1958,7 +1993,7 @@ function editTabModal(tab) {
                 <b>${r.q}</b>
                 <button type="button" data-act="tab-item-qty" data-table="${esc(tab.table)}" data-oid="${r.orderId}" data-idx="${r.idx}" data-delta="1">+</button>
               </div>
-              <button type="button" class="ghost sm" style="color:var(--bad);padding:6px 8px" data-act="tab-item-del" data-table="${esc(tab.table)}" data-oid="${r.orderId}" data-idx="${r.idx}" aria-label="Remove item">${IC.trash}</button>
+              <button type="button" class="ghost sm ix-hold" data-hold="1200" data-hold-style="radial" data-hold-tone="bad" data-hold-label="Hold 1.2s to remove" data-hold-hint="Press &amp; hold 1.2s to remove item" style="color:var(--bad);padding:6px 8px" data-act="tab-item-del" data-table="${esc(tab.table)}" data-oid="${r.orderId}" data-idx="${r.idx}" aria-label="Remove ${esc(r.n)}">${IC.trash}</button>
             </div>
           </div>`,
         )
@@ -1966,10 +2001,11 @@ function editTabModal(tab) {
     </div>
     <div class="row" style="margin-top:14px">
       <button type="button" class="ghost" data-act="close">Done</button>
-      <button type="button" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Proceed to QR (${inr(tab.total)})</button>
+      <button type="button" class="ix-mag" data-act="settle-qr" data-table="${esc(tab.table)}">${IC.qr} Proceed to QR (${inr(tab.total)})</button>
     </div>
   </div>`;
   $("#modal").classList.add("open");
+  if (window.CafeIX) CafeIX.afterRender($("#modal"), { animateTabs: false });
 }
 
 /* Day-End Closing Summary Modal */
@@ -2023,8 +2059,135 @@ function dayClosingModal() {
   $("#modal").classList.add("open");
 }
 
-/* Customer Item Customization Modal */
+/* Customer Item Customization — Origin-Aware Menu + Toggle Squash Switches */
 let _custDraft = null;
+function _commitCustDraft() {
+  if (!_custDraft) return;
+  const { item, size, addons } = _custDraft;
+  const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
+  const szObj = opts.sizes.find((s) => s.id === size);
+  const chosen = opts.addons.filter((x) => addons.has(x.id));
+  const labels = [];
+  if (szObj && szObj.id !== "reg") labels.push(szObj.label);
+  chosen.forEach((x) => labels.push(x.label));
+  const addPrice = (szObj ? szObj.add : 0) + chosen.reduce((s, x) => s + x.add, 0);
+  const key = labels.length
+    ? `${item.id}__${size || "base"}__${chosen.map((x) => x.id).sort().join("_")}`
+    : item.id;
+  const fullName = labels.length ? `${item.name} (${labels.join(", ")})` : item.name;
+  if (labels.length) S.cartMeta[key] = { name: fullName, price: item.price + addPrice, baseId: item.id };
+  S.cart[key] = (S.cart[key] || 0) + 1;
+  _custDraft = null;
+  if (window.CafeIX) CafeIX.OriginMenu.close({ restoreFocus: true });
+  $("#modal").classList.remove("open");
+  render();
+  toast(`Added ${fullName}`);
+}
+
+function openVariantOriginMenu(item, trigger, originEvent) {
+  const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
+  if (!window.CafeIX) return customizeModal(item);
+  _custDraft = {
+    item,
+    size: opts.sizes[0] ? opts.sizes[0].id : "",
+    addons: new Set(),
+  };
+  const calcTotal = () => {
+    const szObj = opts.sizes.find((s) => s.id === _custDraft.size);
+    const addSum = opts.addons.filter((a) => _custDraft.addons.has(a.id)).reduce((s, a) => s + a.add, 0);
+    return item.price + (szObj ? szObj.add : 0) + addSum;
+  };
+  const html = `
+    <div class="ix-origin-head">
+      <div>
+        <h3>${esc(item.name)}</h3>
+        <p>Pick variant &amp; preferences</p>
+      </div>
+      <button type="button" class="icon-btn sm" data-ix-origin-close aria-label="Close options">${IC.x}</button>
+    </div>
+    ${
+      opts.sizes.length
+        ? `<div class="ix-origin-lbl">Size</div>
+           <div class="ix-size-seg" role="tablist" aria-label="Select size" data-ix-tabs="ix-origin-sizes">
+             ${opts.sizes
+               .map(
+                 (s) => `<button type="button" role="tab" aria-selected="${s.id === _custDraft.size}" class="${s.id === _custDraft.size ? "on" : ""}" data-ix-size="${s.id}">
+                   <span>${esc(s.label)}</span>
+                   <small>${s.add ? "+" + inr(s.add) : "Base"}</small>
+                 </button>`,
+               )
+               .join("")}
+           </div>`
+        : ""
+    }
+    ${
+      opts.addons.length
+        ? `<div class="ix-origin-lbl">Add-ons &amp; preferences</div>
+           <div class="ix-origin-list">
+             ${opts.addons
+               .map(
+                 (a) => `<button type="button" class="ix-addon-row" role="switch" aria-checked="false" data-ix-addon="${a.id}">
+                   <span class="ix-addon-meta"><span>${esc(a.label)}</span><small>${a.add ? "+" + inr(a.add) : "Free"}</small></span>
+                   ${CafeIX.ToggleSquash.switchHtml(false)}
+                 </button>`,
+               )
+               .join("")}
+           </div>`
+        : ""
+    }
+    <button type="button" class="ix-origin-cta ix-mag" data-ix-origin-add>Add to order · ${inr(calcTotal())}</button>
+  `;
+
+  CafeIX.OriginMenu.open({
+    trigger,
+    originEvent,
+    html,
+    ariaLabel: `Customize ${item.name}`,
+    onMount(menu) {
+      const updateCta = () => {
+        const cta = menu.querySelector("[data-ix-origin-add]");
+        if (!cta) return;
+        const lbl = cta.querySelector(".ix-mag-label") || cta;
+        lbl.textContent = `Add to order · ${inr(calcTotal())}`;
+      };
+      menu.addEventListener("click", (ev) => {
+        if (ev.target.closest("[data-ix-origin-close]")) {
+          CafeIX.OriginMenu.close();
+          return;
+        }
+        const szBtn = ev.target.closest("[data-ix-size]");
+        if (szBtn && _custDraft) {
+          CafeIX.TabPillGlide.capture(menu);
+          _custDraft.size = szBtn.dataset.ixSize;
+          menu.querySelectorAll("[data-ix-size]").forEach((b) => {
+            const on = b.dataset.ixSize === _custDraft.size;
+            b.classList.toggle("on", on);
+            b.setAttribute("aria-selected", on ? "true" : "false");
+          });
+          CafeIX.TabPillGlide.hydrate(menu, { animate: true });
+          updateCta();
+          return;
+        }
+        const adBtn = ev.target.closest("[data-ix-addon]");
+        if (adBtn && _custDraft) {
+          const id = adBtn.dataset.ixAddon;
+          const next = !_custDraft.addons.has(id);
+          if (next) _custDraft.addons.add(id);
+          else _custDraft.addons.delete(id);
+          adBtn.classList.toggle("is-on", next);
+          adBtn.setAttribute("aria-checked", next ? "true" : "false");
+          CafeIX.ToggleSquash.animate(adBtn.querySelector(".ix-switch"), next);
+          updateCta();
+          return;
+        }
+        if (ev.target.closest("[data-ix-origin-add]")) {
+          _commitCustDraft();
+        }
+      });
+    },
+  });
+}
+
 function customizeModal(item) {
   const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
   _custDraft = {
@@ -2053,20 +2216,21 @@ function renderCustomizeModal() {
     </div>
     ${
       opts.sizes.length
-        ? `<div class="opt-group"><div class="field-lbl">Size</div><div class="opt-grid">
-            ${opts.sizes.map((s) => `<button type="button" class="opt-pill ${s.id === size ? "on" : ""}" data-act="opt-size" data-v="${s.id}"><span>${esc(s.label)}</span><small>${s.add ? "+" + inr(s.add) : "Base"}</small></button>`).join("")}
+        ? `<div class="opt-group"><div class="field-lbl">Size</div><div class="ix-size-seg" role="tablist" data-ix-tabs="modal-sizes">
+            ${opts.sizes.map((s) => `<button type="button" role="tab" aria-selected="${s.id === size}" class="${s.id === size ? "on" : ""}" data-act="opt-size" data-v="${s.id}"><span>${esc(s.label)}</span><small>${s.add ? "+" + inr(s.add) : "Base"}</small></button>`).join("")}
           </div></div>`
         : ""
     }
     ${
       opts.addons.length
-        ? `<div class="opt-group"><div class="field-lbl">Add-ons &amp; preferences</div><div class="opt-grid">
-            ${opts.addons.map((a) => `<button type="button" class="opt-pill ${addons.has(a.id) ? "on" : ""}" data-act="opt-addon" data-v="${a.id}"><span>${esc(a.label)}</span><small>${a.add ? "+" + inr(a.add) : "Free"}</small></button>`).join("")}
+        ? `<div class="opt-group"><div class="field-lbl">Add-ons &amp; preferences</div><div class="ix-origin-list">
+            ${opts.addons.map((a) => `<button type="button" class="ix-addon-row ${addons.has(a.id) ? "is-on" : ""}" role="switch" aria-checked="${addons.has(a.id)}" data-act="opt-addon" data-v="${a.id}"><span class="ix-addon-meta"><span>${esc(a.label)}</span><small>${a.add ? "+" + inr(a.add) : "Free"}</small></span>${window.CafeIX ? CafeIX.ToggleSquash.switchHtml(addons.has(a.id)) : ""}</button>`).join("")}
           </div></div>`
         : ""
     }
-    <button type="button" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="opt-add">Add to order · ${inr(total)}</button>
+    <button type="button" class="ix-mag" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="opt-add">Add to order · ${inr(total)}</button>
   </div>`;
+  if (window.CafeIX) CafeIX.afterRender($("#modal"), { animateTabs: true });
 }
 
 function mcart() {
@@ -2098,7 +2262,10 @@ function mcart() {
       ? `<div style="margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--acc-soft);font-size:12.5px;color:var(--ink)">Adds to open Table ${esc(tb)} bill (<b>${inr(openTab.total)}</b> → combined <b>${inr(newCombined)}</b>)</div>`
       : "");
   const b = $("#pbtn");
-  if (b) b.textContent = `Place order · ${inr(sub + gst)}`;
+  if (b) {
+    if (window.CafeIX) CafeIX.ButtonToProgress.reset(b, `Place order · ${inr(sub + gst)}`);
+    else b.textContent = `Place order · ${inr(sub + gst)}`;
+  }
 }
 
 function checkout() {
@@ -2126,10 +2293,11 @@ function checkout() {
       ${IC.wallet}
       <div><b>Pay at counter when finished</b><div style="font-size:12px;color:var(--mut)">All orders from Table ${esc(tb)} combine into one bill. Pay Cash or scan QR at the counter.</div></div>
     </div>
-    <button type="button" id="pbtn" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="place"></button>
+    <button type="button" id="pbtn" class="ix-prog-btn ix-mag" style="width:100%;margin-top:14px;padding:13px;font-size:15px" data-act="place"><span class="ix-prog-bar" aria-hidden="true"></span><span class="ix-prog-content">Place order</span></button>
   </div>`;
   $("#modal").classList.add("open");
   mcart();
+  if (window.CafeIX) CafeIX.afterRender($("#modal"), { animateTabs: false });
 }
 
 function hex32() {
@@ -2163,17 +2331,25 @@ async function place() {
   if (!(sub > 0 && sub <= 100000)) return toast("Order subtotal must be between ₹1 and ₹1,00,000.");
 
   const b = $("#pbtn");
-  b.disabled = true;
-  b.textContent = "Placing order…";
-  await sleep(250);
+  const ix = window.CafeIX;
+  const prog = (pct, txt) => (ix ? ix.ButtonToProgress.set(b, pct, txt) : ((b.disabled = true), (b.textContent = txt)));
+  prog(0.28, "Securing table…");
+  await sleep(ix && !ix.reduced() ? 220 : 20);
   let uid = "demo";
   try {
     uid = await ensureCustomerAuth();
   } catch (e) {
-    b.disabled = false;
-    mcart();
+    if (ix) {
+      ix.ButtonToProgress.error(b, "Sign-in unavailable");
+      setTimeout(() => { if ($("#pbtn")) mcart(); }, 1500);
+    } else {
+      b.disabled = false;
+      mcart();
+    }
     return toast("Enable Anonymous Sign-In in Firebase Auth to place live orders.");
   }
+  prog(0.68, "Sending to kitchen…");
+  await sleep(ix && !ix.reduced() ? 240 : 20);
   const gst = Math.round(sub * 0.05),
     tb = qrTable(),
     id = "o" + hex32();
@@ -2196,10 +2372,17 @@ async function place() {
   try {
     await B.set("orders", id, order);
   } catch (e) {
-    b.disabled = false;
-    mcart();
+    if (ix) {
+      ix.ButtonToProgress.error(b, "Failed · Retry");
+      setTimeout(() => { if ($("#pbtn")) mcart(); }, 1500);
+    } else {
+      b.disabled = false;
+      mcart();
+    }
     return toast("Could not place the order. Please try again.");
   }
+  if (ix) ix.ButtonToProgress.done(b, "Order sent!");
+  await sleep(ix && !ix.reduced() ? 480 : 60);
   writeMineIds([...readMineIds(), id]);
   S.cart = {};
   S.cartMeta = {};
@@ -2250,10 +2433,12 @@ document.addEventListener("click", async (e) => {
   } else if (a === "cat") {
     S.cat = t.dataset.v;
     render();
+    if (window.CafeIX) CafeIX.SkeletonHandoff.markHandoff($("#cust-grid"));
   } else if (a === "reset-search") {
     S.search = "";
     S.cat = "All";
     render();
+    if (window.CafeIX) CafeIX.SkeletonHandoff.markHandoff($("#cust-grid"));
   } else if (a === "inc" || a === "dec") {
     const q = Math.max(0, (S.cart[id] || 0) + (a === "inc" ? 1 : -1));
     if (q) S.cart[id] = q;
@@ -2277,15 +2462,20 @@ document.addEventListener("click", async (e) => {
         : $("#modal").classList.remove("open");
     }
   } else if (a === "customize" && m) {
-    customizeModal(m);
+    openVariantOriginMenu(m, t, e);
   } else if (a === "opt-size" && _custDraft) {
     _custDraft.size = t.dataset.v;
     renderCustomizeModal();
   } else if (a === "opt-addon" && _custDraft) {
     const v = t.dataset.v;
-    if (_custDraft.addons.has(v)) _custDraft.addons.delete(v);
-    else _custDraft.addons.add(v);
+    const nextOn = !_custDraft.addons.has(v);
+    if (nextOn) _custDraft.addons.add(v);
+    else _custDraft.addons.delete(v);
     renderCustomizeModal();
+    if (window.CafeIX) {
+      const sw = $(`#modal [data-act="opt-addon"][data-v="${v}"] .ix-switch`);
+      CafeIX.ToggleSquash.animate(sw, nextOn);
+    }
   } else if (a === "opt-add" && _custDraft) {
     const { item, size, addons } = _custDraft;
     const opts = CUSTOM_OPTS[item.cat] || { sizes: [], addons: [] };
@@ -2496,7 +2686,13 @@ document.addEventListener("click", async (e) => {
       toast("Order cancelled"),
     );
   } else if (a === "stock" && m) {
-    W(() => B.set("stock", id, { out: !isOut(m) }));
+    const nextAvail = isOut(m);
+    W(() => B.set("stock", id, { out: !isOut(m) })).then(() => {
+      if (window.CafeIX) {
+        const sw = $(`[data-act="stock"][data-id="${id}"] .ix-switch`);
+        CafeIX.ToggleSquash.animate(sw, nextAvail);
+      }
+    });
   } else if (a === "seed") {
     W(async () => {
       for (const i of ST) await B.set("menu", i.id, i);
@@ -2588,15 +2784,27 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "msearch") {
     S.search = e.target.value;
     const g = $("#cust-grid");
-    if (g) g.innerHTML = menuGridHtml();
+    if (g) {
+      g.innerHTML = menuGridHtml();
+      if (window.CafeIX) {
+        CafeIX.afterRender(g, { animateTabs: false });
+        CafeIX.SkeletonHandoff.markHandoff(g);
+      }
+    }
   } else if (e.target.id === "osearch") {
     S.orderSearch = e.target.value;
     const b = $("#owner-orders-body");
-    if (b) b.innerHTML = ownerOrdersTableHtml();
+    if (b) {
+      b.innerHTML = ownerOrdersTableHtml();
+      if (window.CafeIX) CafeIX.afterRender(b, { animateTabs: false });
+    }
   } else if (e.target.id === "stocksearch") {
     S.stockSearch = e.target.value;
     const g = $("#chef-stock-grid");
-    if (g) g.innerHTML = stockGridHtml();
+    if (g) {
+      g.innerHTML = stockGridHtml();
+      if (window.CafeIX) CafeIX.afterRender(g, { animateTabs: false });
+    }
   } else if (e.target.id === "cash-recv") {
     const tot = Number(e.target.dataset.total || 0);
     const out = $("#cash-change-box");
@@ -2855,8 +3063,36 @@ applyTheme(ls.get("cafe_theme_" + route()) || (route() === "chef" ? "dark" : "li
     mp.className = "mode-pill " + (B.mode === "live" ? "live" : "demo");
     mp.innerHTML = `<span class="mode-dot"></span><span>${B.mode === "live" ? "Live" : "Demo"}</span>`;
   }
+  let _menuHandoffStarted = false;
   B.sub("menu", (l) => {
     S.menu = l;
+    if (route() === "customer" && !S.menuReady && window.CafeIX && !_menuHandoffStarted) {
+      _menuHandoffStarted = true;
+      render();
+      const delay = CafeIX.reduced() ? 0 : 380;
+      const g = $("#cust-grid");
+      if (g) {
+        setTimeout(() => {
+          S.menuReady = true;
+          const liveGrid = $("#cust-grid");
+          if (liveGrid) {
+            CafeIX.SkeletonHandoff.handoff(liveGrid, menuGridHtml(), {
+              delayMs: CafeIX.reduced() ? 0 : 180,
+              onDone() {
+                CafeIX.afterRender(liveGrid, { animateTabs: false });
+              },
+            });
+          } else {
+            render();
+          }
+        }, delay);
+      } else {
+        S.menuReady = true;
+        render();
+      }
+      return;
+    }
+    S.menuReady = true;
     render();
   });
   B.sub("stock", (l) => {
